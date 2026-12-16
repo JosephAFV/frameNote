@@ -1,46 +1,166 @@
 package com.framenote.application;
-import com.framenote.domain.BusinessRules;
-import com.framenote.domain.*;
-import com.framenote.application.port.*;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
-import java.io.*;
-import java.nio.file.*;
-import java.util.*;
-@Service
-public class VideoService {
- private final WorkspaceService permissions;private final VideoStore videos;private final VideoVersionStore versions;private final WorkspaceStore workspaces;
- private final Path location=Paths.get(System.getenv().getOrDefault("MEDIA_DIR","./media")).toAbsolutePath().normalize();
- public VideoService(WorkspaceService p,VideoStore v,VideoVersionStore vv,WorkspaceStore w){permissions=p;videos=v;versions=vv;workspaces=w;}
- @Transactional public Video create(String projectId,String user,String title){permissions.allowProject(projectId,user,"OWNER","EDITOR");Project p=permissions.project(projectId,user);BusinessRules.requireEditable(p.status);
-  BusinessRules.requireEditable(permissions.lockProject(projectId,user).status);
-  if(title==null||title.isBlank()||title.length()>120)throw new IllegalArgumentException("Título inválido");Video v=new Video();v.projectId=projectId;v.title=title.strip();return videos.save(v);}
- public List<Video> list(String pid,String user){permissions.project(pid,user);return videos.findByProjectId(pid).stream().filter(v -> !"DELETED".equals(v.status)).toList();}
- public VideoVersion version(String id,String user){VideoVersion v=versions.findById(id).orElseThrow();video(v.videoId,user);if(versions.existsByIdAndStatus(id,"DELETED"))throw new NoSuchElementException();return v;}
- public void requireCurrentVersion(VideoVersion version, String actor) {
-   Video video = video(version.videoId, actor);
-   Project project = permissions.lockProject(video.projectId, actor);
-   BusinessRules.requireEditable(project.status);
-   List<VideoVersion> history = versions.findByVideoIdOrderByVersionDesc(video.id).stream().filter(v -> !"DELETED".equals(v.status)).toList();
-   version(version.id, actor);
-   if (history.isEmpty() || !history.getFirst().id.equals(version.id)) {
-     throw new IllegalArgumentException("La versión anterior es de solo lectura");
-   }
- }
- public Video video(String id,String user){Video v=videos.findById(id).orElseThrow();permissions.project(v.projectId,user);if(videos.existsByIdAndStatus(id,"DELETED"))throw new NoSuchElementException();return v;}
- @Transactional public VideoVersion upload(String videoId,String user,long durationMs,MultipartFile file){Video v=video(videoId,user);permissions.allowProject(v.projectId,user,"OWNER","EDITOR");Project p=permissions.project(v.projectId,user);BusinessRules.requireEditable(p.status);
-   if(file==null||file.isEmpty()||file.getSize()<=0||durationMs<=0)throw new IllegalArgumentException("Archivo o duración inválidos");
-   Workspace w=workspaces.lockById(p.workspaceId).orElseThrow(); video(videoId,user); BusinessRules.requireEditable(permissions.lockProject(v.projectId,user).status); BusinessRules.validQuota(w.usedBytes,w.reservedBytes,file.getSize(),w.maxBytes);
-   if(file.getSize()>250L*1024*1024)throw new IllegalArgumentException("Archivo demasiado grande para este MVP");
-   try(InputStream in=file.getInputStream()){byte[] header=in.readNBytes(12);if(header.length<12||header[4]!='f'||header[5]!='t'||header[6]!='y'||header[7]!='p')throw new IllegalArgumentException("Solo archivos MP4 válidos");}
-   catch(IOException e){throw new IllegalArgumentException("No se pudo leer el archivo");}
-   int n=versions.findByVideoIdOrderByVersionDesc(videoId).stream().mapToInt(x->x.version).max().orElse(0)+1;
-   VideoVersion vv=new VideoVersion();vv.videoId=videoId;vv.version=n;vv.durationMs=durationMs;vv.sizeBytes=file.getSize();vv.status="AVAILABLE";
-   try{Files.createDirectories(location);String key=UUID.randomUUID()+".mp4";Path target=location.resolve(key).normalize();if(!target.startsWith(location))throw new IOException("Ruta no válida");file.transferTo(target);vv.storageKey=key;versions.save(vv);w.usedBytes+=file.getSize();workspaces.save(w);return vv;}
-   catch(IOException e){throw new IllegalArgumentException("Fallo al guardar video: "+e.getMessage());}
- }
- public List<VideoVersion> versions(String videoId,String user){video(videoId,user);return versions.findByVideoIdOrderByVersionDesc(videoId).stream().filter(v -> !"DELETED".equals(v.status)).toList();}
- public org.springframework.core.io.Resource media(String versionId,String user){VideoVersion v=version(versionId,user);if(!"AVAILABLE".equals(v.status))throw new IllegalArgumentException("Video no disponible");Path file=location.resolve(v.storageKey).normalize();if(!file.startsWith(location))throw new IllegalArgumentException("Ruta inválida");return new org.springframework.core.io.FileSystemResource(file);}
-}
 
+import com.framenote.application.Views.MediaLink;
+import com.framenote.application.port.*;
+import com.framenote.application.port.MediaInspector.MediaInfo;
+import com.framenote.domain.*;
+import java.io.IOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Videos, publicación de versiones y enlaces temporales de reproducción. */
+public class VideoService {
+    private final WorkspaceService permissions;
+    private final VideoStore videos;
+    private final VideoVersionStore versions;
+    private final WorkspaceStore workspaces;
+    private final AuditLogStore audit;
+    private final MediaStorage storage;
+    private final MediaInspector inspector;
+    private final MediaUrlSigner signer;
+    private final TransactionEvents transactions;
+    private final ApplicationSettings settings;
+    private final Clock clock;
+
+    public VideoService(WorkspaceService permissions, VideoStore videos, VideoVersionStore versions,
+                        WorkspaceStore workspaces, AuditLogStore audit, MediaStorage storage,
+                        MediaInspector inspector, MediaUrlSigner signer, TransactionEvents transactions,
+                        ApplicationSettings settings, Clock clock) {
+        this.permissions = permissions;
+        this.videos = videos;
+        this.versions = versions;
+        this.workspaces = workspaces;
+        this.audit = audit;
+        this.storage = storage;
+        this.inspector = inspector;
+        this.signer = signer;
+        this.transactions = transactions;
+        this.settings = settings;
+        this.clock = clock;
+    }
+
+    public Video create(String projectId, String user, String title) {
+        permissions.allowProject(projectId, user, "OWNER", "EDITOR");
+        BusinessRules.requireEditable(permissions.lockProject(projectId, user).status);
+        Video video = new Video();
+        video.projectId = projectId;
+        video.title = BusinessRules.validName(title, "Título");
+        video.status = "ACTIVE";
+        videos.save(video);
+        record(projectId, user, "VIDEO_CREATED:" + video.id);
+        return video;
+    }
+
+    public List<Video> list(String projectId, String user) {
+        permissions.project(projectId, user);
+        return videos.findByProjectId(projectId).stream().filter(v -> !"DELETED".equals(v.status)).toList();
+    }
+
+    public Video video(String id, String user) {
+        Video video = videos.findById(id).orElseThrow(NotFoundException::new);
+        if ("DELETED".equals(video.status)) throw new NotFoundException();
+        permissions.project(video.projectId, user);
+        return video;
+    }
+
+    public VideoVersion version(String id, String user) {
+        VideoVersion version = versions.findById(id).orElseThrow(NotFoundException::new);
+        if ("DELETED".equals(version.status)) throw new NotFoundException();
+        video(version.videoId, user);
+        return version;
+    }
+
+    public List<VideoVersion> versions(String videoId, String user) {
+        video(videoId, user);
+        return versions.findByVideoIdOrderByVersionDesc(videoId).stream()
+                .filter(v -> !"DELETED".equals(v.status))
+                .toList();
+    }
+
+    /** Las observaciones solo se escriben sobre la versión más reciente de un proyecto editable. */
+    public void requireCurrentVersion(VideoVersion version, String actor) {
+        Video video = video(version.videoId, actor);
+        BusinessRules.requireEditable(permissions.lockProject(video.projectId, actor).status);
+        List<VideoVersion> history = versions(video.id, actor);
+        if (history.isEmpty() || !history.getFirst().id.equals(version.id))
+            throw new RuleViolationException("La versión anterior es de solo lectura");
+    }
+
+    /**
+     * Publica una versión nueva. La duración se lee del archivo en el servidor; la enviada por el
+     * navegador solo se usa si el contenedor no la declara.
+     */
+    public VideoVersion upload(String videoId, String user, Long clientDurationMs, MediaContent file) {
+        Video video = video(videoId, user);
+        permissions.allowProject(video.projectId, user, "OWNER", "EDITOR");
+        if (file == null || file.size() <= 0) throw new RuleViolationException("Selecciona un archivo MP4");
+        Project project = permissions.lockProject(video.projectId, user);
+        BusinessRules.requireEditable(project.status);
+        Workspace workspace = workspaces.lockById(project.workspaceId).orElseThrow(NotFoundException::new);
+        BusinessRules.validFileSize(file.size(), workspace.currentPlan());
+        BusinessRules.validQuota(workspace.usedBytes, workspace.reservedBytes, file.size(), workspace.maxBytes);
+
+        MediaInfo info = inspector.inspect(file);
+        if (!info.validContainer()) throw new RuleViolationException("Solo se aceptan archivos MP4 válidos");
+        long durationMs;
+        if (info.durationMs() != null && info.durationMs() > 0) durationMs = info.durationMs();
+        else if (clientDurationMs != null && clientDurationMs > 0) durationMs = clientDurationMs;
+        else throw new RuleViolationException("No se pudo determinar la duración del video");
+
+        int number = versions.findByVideoIdOrderByVersionDesc(videoId).stream()
+                .mapToInt(v -> v.version).max().orElse(0) + 1;
+        String key = UUID.randomUUID() + ".mp4";
+        try {
+            storage.save(key, file);
+        } catch (IOException error) {
+            throw new RuleViolationException("No se pudo guardar el video. Intenta de nuevo.");
+        }
+        // Si la transacción falla después de escribir el archivo, se borra para no dejar huérfanos.
+        transactions.afterRollback(() -> {
+            try { storage.delete(key); } catch (IOException ignored) { }
+        });
+
+        VideoVersion version = new VideoVersion();
+        version.videoId = videoId;
+        version.version = number;
+        version.durationMs = durationMs;
+        version.sizeBytes = file.size();
+        version.status = "AVAILABLE";
+        version.storageKey = key;
+        versions.save(version);
+        workspace.usedBytes += file.size();
+        workspaces.save(workspace);
+        record(video.projectId, user, "VERSION_UPLOADED:" + version.id + ":v" + number);
+        return version;
+    }
+
+    /** Enlace firmado y temporal que el reproductor usa como src; admite peticiones por rangos. */
+    public MediaLink streamLink(String versionId, String user) {
+        VideoVersion version = version(versionId, user);
+        if (!"AVAILABLE".equals(version.status)) throw new RuleViolationException("Video no disponible");
+        Instant expires = clock.instant().plus(settings.mediaLinkTtl());
+        String url = "/api/media/" + version.id + "?exp=" + expires.getEpochSecond()
+                + "&sig=" + signer.signature(version.id, expires);
+        return new MediaLink(url, expires);
+    }
+
+    /** Devuelve la clave de almacenamiento si la firma es válida y no venció. */
+    public String resolveSignedMedia(String versionId, long expiresAtEpochSeconds, String signature) {
+        if (expiresAtEpochSeconds < clock.instant().getEpochSecond()
+                || !signer.verify(versionId, expiresAtEpochSeconds, signature))
+            throw new ForbiddenException("Enlace de video vencido o inválido");
+        VideoVersion version = versions.findById(versionId).orElseThrow(NotFoundException::new);
+        if (!"AVAILABLE".equals(version.status)) throw new NotFoundException();
+        return version.storageKey;
+    }
+
+    private void record(String projectId, String actor, String action) {
+        AuditLog log = new AuditLog();
+        log.projectId = projectId;
+        log.actorId = actor;
+        log.action = action;
+        audit.save(log);
+    }
+}

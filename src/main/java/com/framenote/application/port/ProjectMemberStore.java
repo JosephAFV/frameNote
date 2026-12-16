@@ -1,10 +1,14 @@
 package com.framenote.application.port;
 
 import com.framenote.domain.ProjectMember;
+import java.util.List;
+import java.util.Optional;
 
 public interface ProjectMemberStore {
-    java.util.Optional<ProjectMember> findById(String id);
+    Optional<ProjectMember> findById(String id);
+    Optional<ProjectMember> findByProjectIdAndAccountId(String projectId, String accountId);
+    List<ProjectMember> findByProjectId(String projectId);
+    List<ProjectMember> findByAccountId(String accountId);
     <S extends ProjectMember> S save(S entity);
-    java.util.Optional<ProjectMember> findByProjectIdAndAccountId(String projectId,String accountId);
-    java.util.List<ProjectMember> findByProjectId(String projectId);
+    void delete(ProjectMember entity);
 }

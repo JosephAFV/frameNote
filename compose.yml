@@ -1,33 +1,57 @@
+# Configura los valores en un archivo .env (copia .env.example). Docker Compose lo lee automáticamente.
 services:
   postgres:
     image: postgres:16-alpine
-    ports: ["5432:5432"]
+    restart: unless-stopped
     environment:
       POSTGRES_DB: framenote
-      POSTGRES_USER: framenote
-      POSTGRES_PASSWORD: framenote_dev
+      POSTGRES_USER: ${DB_USERNAME:-framenote}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-framenote_dev}
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U framenote -d framenote"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d framenote"]
       interval: 3s
       timeout: 3s
       retries: 20
+    # Sin puertos publicados: solo el backend accede a la base dentro de la red de Compose.
+
   backend:
     build: .
-    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${BACKEND_PORT:-8080}:8080"]
     depends_on:
       postgres:
         condition: service_healthy
     environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
       DB_URL: jdbc:postgresql://postgres:5432/framenote
+      DB_USERNAME: ${DB_USERNAME:-framenote}
+      DB_PASSWORD: ${DB_PASSWORD:-framenote_dev}
       MEDIA_DIR: /media
-      SPRING_JPA_DEFER_DATASOURCE_INITIALIZATION: "true"
-      SPRING_SQL_INIT_MODE: always
-      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 251MB
-    volumes: ["./media:/media"]
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdefghijklmnopqrstuvwxyz}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-FrameNote <no-reply@framenote.local>}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+    volumes: ["${MEDIA_HOST_DIR:-./media}:/media"]
+
   frontend:
     build: ./frontend
-    ports: ["127.0.0.1:3000:80"]
-    depends_on: [backend]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${FRONTEND_PORT:-3000}:80"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
 volumes:
   pgdata:

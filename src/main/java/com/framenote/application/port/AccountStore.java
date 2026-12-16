@@ -1,9 +1,13 @@
 package com.framenote.application.port;
 
 import com.framenote.domain.Account;
+import java.util.List;
+import java.util.Optional;
 
 public interface AccountStore {
-    java.util.Optional<Account> findById(String id);
+    Optional<Account> findById(String id);
+    Optional<Account> findByEmail(String email);
+    Optional<Account> findByGoogleSubject(String googleSubject);
+    List<Account> findAllById(Iterable<String> ids);
     <S extends Account> S save(S entity);
-    java.util.Optional<Account> findByEmail(String email);
 }

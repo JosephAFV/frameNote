@@ -1,3 +1,9 @@
-**
-!target/
-!target/framenote-backend-0.1.0.jar
+target/
+media/
+frontend/
+.git/
+.idea/
+.vscode/
+.env
+.env.*
+*.mp4

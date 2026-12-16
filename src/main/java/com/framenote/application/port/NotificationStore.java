@@ -1,9 +1,13 @@
 package com.framenote.application.port;
 
 import com.framenote.domain.Notification;
+import java.util.List;
+import java.util.Optional;
 
 public interface NotificationStore {
-    java.util.Optional<Notification> findById(String id);
+    Optional<Notification> findById(String id);
+    List<Notification> findTop100ByRecipientIdOrderByCreatedAtDesc(String recipientId);
+    List<Notification> findByRecipientIdAndReadFlagFalse(String recipientId);
+    long countByRecipientIdAndReadFlagFalse(String recipientId);
     <S extends Notification> S save(S entity);
-    java.util.List<Notification> findByRecipientIdOrderByCreatedAtDesc(String recipientId);
 }

@@ -1,50 +1,180 @@
 package com.framenote.application;
-import com.framenote.domain.BusinessRules;
-import com.framenote.domain.*;
-import com.framenote.application.port.*;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.util.*;
-@Service
-public class FeedbackService {
- private final WorkspaceService auth; private final VideoService videos;private final AnnotationStore annotations;private final CommentStore comments;private final VideoStore vids;private final NotificationStore notices;private final AuditLogStore logs;
- public FeedbackService(WorkspaceService a,VideoService v,AnnotationStore an,CommentStore c,VideoStore vs,NotificationStore n,AuditLogStore l){auth=a;videos=v;annotations=an;comments=c;vids=vs;notices=n;logs=l;}
- private String projectId(String versionId,String actor){VideoVersion version=videos.version(versionId,actor);return vids.findById(version.videoId).orElseThrow().projectId;}
- private void audit(String project,String actor,String action){AuditLog log=new AuditLog();log.projectId=project;log.actorId=actor;log.action=action;logs.save(log);}
- @Transactional public Annotation annotate(String versionId,String actor,long time,Double x,Double y,String text,String geometryJson){VideoVersion vv=videos.version(versionId,actor);String pid=projectId(versionId,actor);auth.allowProject(pid,actor,"OWNER","EDITOR","REVIEWER");BusinessRules.requireEditable(auth.project(pid,actor).status);
-    videos.requireCurrentVersion(vv,actor);
-    if(!"AVAILABLE".equals(vv.status))throw new IllegalArgumentException("Versión no disponible");
-    BusinessRules.validTimestamp(time,vv.durationMs);BusinessRules.validCoordinates(x,y);
-    if((text==null||text.isBlank())&&(geometryJson==null||geometryJson.isBlank()))throw new IllegalArgumentException("Incluye texto o geometría");
-    if(text!=null&&text.length()>2000)throw new IllegalArgumentException("Comentario demasiado largo");
-    Annotation a=new Annotation();a.versionId=versionId;a.authorId=actor;a.timestampMs=time;a.x=x;a.y=y;a.text=text;a.geometryJson=geometryJson;a.status="PENDING";annotations.save(a);
-    for(ProjectMember m:auth.projectMembers.findByProjectId(pid))if(m.role.equals("EDITOR")&&!m.accountId.equals(actor)){
-      Notification no=new Notification();no.recipientId=m.accountId;no.message="Nueva observación en el segundo "+(time/1000);notices.save(no);
-    }
-    audit(pid,actor,"ANNOTATION_CREATED:"+a.id);return a;
- }
- public List<Annotation> list(String versionId,String actor){projectId(versionId,actor);return annotations.findByVersionIdOrderByTimestampMsAsc(versionId).stream().filter(a -> !"DELETED".equals(a.status)).toList();}
- public Annotation annotation(String id,String actor){Annotation a=annotations.findById(id).orElseThrow();projectId(a.versionId,actor);if ("DELETED".equals(a.status)) throw new NoSuchElementException();return a;}
- @Transactional public Comment comment(String id,String actor,String text){Annotation a=annotation(id,actor);String pid=projectId(a.versionId,actor);auth.allowProject(pid,actor,"OWNER","EDITOR","REVIEWER");BusinessRules.requireEditable(auth.project(pid,actor).status);
-   videos.requireCurrentVersion(videos.version(a.versionId,actor),actor);
-   if(text==null||text.isBlank()||text.length()>2000)throw new IllegalArgumentException("Texto inválido");Comment c=new Comment();c.annotationId=id;c.authorId=actor;c.text=text.strip();comments.save(c);audit(pid,actor,"COMMENT_CREATED:"+c.id);return c;
- }
- public List<Comment> comments(String id,String actor){annotation(id,actor);return comments.findByAnnotationIdOrderByCreatedAtAsc(id);}
- @Transactional public Annotation changeStatus(String id,String actor,String next){Annotation a=annotation(id,actor);String pid=projectId(a.versionId,actor);auth.allowProject(pid,actor,"OWNER","EDITOR");BusinessRules.requireEditable(auth.project(pid,actor).status);
-   videos.requireCurrentVersion(videos.version(a.versionId,actor),actor);
-   BusinessRules.validFeedbackTransition(a.status,next);a.status=next;annotations.save(a);audit(pid,actor,"ANNOTATION_"+next+":"+a.id);return a;
- }
- @Transactional public void delete(String id,String actor){
-   Annotation a=annotation(id,actor);
-   String pid=projectId(a.versionId,actor);
-   if (!actor.equals(a.authorId)) auth.allowProject(pid,actor,"OWNER");
-   else auth.allowProject(pid,actor,"OWNER","EDITOR","REVIEWER");
-   BusinessRules.requireEditable(auth.project(pid,actor).status);
-   videos.requireCurrentVersion(videos.version(a.versionId,actor),actor);
-   a.status="DELETED";
-   audit(pid,actor,"ANNOTATION_DELETED:"+id);
- }
- public List<Notification> notifications(String actor){return notices.findByRecipientIdOrderByCreatedAtDesc(actor);}
- public List<AuditLog> audit(String pid,String actor){auth.allowProject(pid,actor,"OWNER");return logs.findByProjectIdOrderByCreatedAtDesc(pid);}
-}
 
+import com.framenote.application.Views.*;
+import com.framenote.application.port.*;
+import com.framenote.domain.*;
+import java.util.List;
+import java.util.Map;
+
+/** Observaciones sobre un instante de la versión, conversación y seguimiento. */
+public class FeedbackService {
+    private final WorkspaceService auth;
+    private final VideoService videos;
+    private final AnnotationStore annotations;
+    private final CommentStore comments;
+    private final VideoStore videoStore;
+    private final AuditLogStore logs;
+    private final NotificationService notifications;
+    private final AccountService directory;
+    private final GeometryPolicy geometry;
+
+    public FeedbackService(WorkspaceService auth, VideoService videos, AnnotationStore annotations,
+                           CommentStore comments, VideoStore videoStore, AuditLogStore logs,
+                           NotificationService notifications, AccountService directory, GeometryPolicy geometry) {
+        this.auth = auth;
+        this.videos = videos;
+        this.annotations = annotations;
+        this.comments = comments;
+        this.videoStore = videoStore;
+        this.logs = logs;
+        this.notifications = notifications;
+        this.directory = directory;
+        this.geometry = geometry;
+    }
+
+    public AnnotationView annotate(String versionId, String actor, long timestampMs, Double x, Double y,
+                                   String text, String geometryJson) {
+        VideoVersion version = videos.version(versionId, actor);
+        String projectId = projectOf(version);
+        auth.allowProject(projectId, actor, "OWNER", "EDITOR", "REVIEWER");
+        videos.requireCurrentVersion(version, actor);
+        if (!"AVAILABLE".equals(version.status)) throw new RuleViolationException("Versión no disponible");
+        BusinessRules.validTimestamp(timestampMs, version.durationMs);
+        BusinessRules.validCoordinates(x, y);
+        boolean hasText = text != null && !text.isBlank();
+        boolean hasDrawing = geometryJson != null && !geometryJson.isBlank();
+        if (!hasText && !hasDrawing) throw new RuleViolationException("Incluye texto o un dibujo");
+        if (hasText && text.length() > BusinessRules.MAX_TEXT_LENGTH)
+            throw new RuleViolationException("El comentario es demasiado largo");
+        if (hasDrawing) geometry.validate(geometryJson);
+
+        Annotation annotation = new Annotation();
+        annotation.versionId = versionId;
+        annotation.authorId = actor;
+        annotation.timestampMs = timestampMs;
+        annotation.x = x;
+        annotation.y = y;
+        annotation.text = hasText ? text.strip() : null;
+        annotation.geometryJson = hasDrawing ? geometryJson : null;
+        annotation.status = "PENDING";
+        annotations.save(annotation);
+
+        String author = directory.profile(actor).name();
+        for (ProjectMember member : auth.members(projectId))
+            if (!member.accountId.equals(actor) && List.of("OWNER", "EDITOR").contains(member.role))
+                notifications.notify(member.accountId, author + " dejó una observación en el segundo "
+                        + (timestampMs / 1000) + " de la versión " + version.version);
+        audit(projectId, actor, "ANNOTATION_CREATED:" + annotation.id);
+        return view(annotation, Map.of(actor, author));
+    }
+
+    public List<AnnotationView> list(String versionId, String actor) {
+        videos.version(versionId, actor);
+        List<Annotation> visible = annotations.findByVersionIdOrderByTimestampMsAsc(versionId).stream()
+                .filter(a -> !"DELETED".equals(a.status))
+                .toList();
+        Map<String, String> names = directory.names(visible.stream().map(a -> a.authorId).toList());
+        return visible.stream().map(a -> view(a, names)).toList();
+    }
+
+    public CommentView comment(String annotationId, String actor, String text) {
+        Annotation annotation = annotation(annotationId, actor);
+        VideoVersion version = videos.version(annotation.versionId, actor);
+        String projectId = projectOf(version);
+        auth.allowProject(projectId, actor, "OWNER", "EDITOR", "REVIEWER");
+        videos.requireCurrentVersion(version, actor);
+        Comment comment = new Comment();
+        comment.annotationId = annotationId;
+        comment.authorId = actor;
+        comment.text = BusinessRules.validText(text);
+        comments.save(comment);
+        String author = directory.profile(actor).name();
+        if (!annotation.authorId.equals(actor))
+            notifications.notify(annotation.authorId, author + " respondió tu observación: «" + preview(comment.text) + "»");
+        audit(projectId, actor, "COMMENT_CREATED:" + comment.id);
+        return new CommentView(comment.id, annotationId, actor, author, comment.text, comment.createdAt);
+    }
+
+    public List<CommentView> comments(String annotationId, String actor) {
+        annotation(annotationId, actor);
+        List<Comment> thread = comments.findByAnnotationIdOrderByCreatedAtAsc(annotationId);
+        Map<String, String> names = directory.names(thread.stream().map(c -> c.authorId).toList());
+        return thread.stream()
+                .map(c -> new CommentView(c.id, c.annotationId, c.authorId, names.getOrDefault(c.authorId, "Cuenta"),
+                        c.text, c.createdAt))
+                .toList();
+    }
+
+    public AnnotationView changeStatus(String annotationId, String actor, String next) {
+        Annotation annotation = annotation(annotationId, actor);
+        VideoVersion version = videos.version(annotation.versionId, actor);
+        String projectId = projectOf(version);
+        auth.allowProject(projectId, actor, "OWNER", "EDITOR");
+        videos.requireCurrentVersion(version, actor);
+        BusinessRules.validFeedbackTransition(annotation.status, next);
+        annotation.status = next;
+        annotations.save(annotation);
+        if (!annotation.authorId.equals(actor)) {
+            String who = directory.profile(actor).name();
+            String verb = switch (next) {
+                case "RESOLVED" -> "resolvió";
+                case "IN_PROGRESS" -> "está atendiendo";
+                case "REOPENED" -> "reabrió";
+                default -> "actualizó";
+            };
+            notifications.notify(annotation.authorId, who + " " + verb + " tu observación del segundo "
+                    + (annotation.timestampMs / 1000));
+        }
+        audit(projectId, actor, "ANNOTATION_" + next + ":" + annotation.id);
+        return view(annotation, directory.names(List.of(annotation.authorId)));
+    }
+
+    public void delete(String annotationId, String actor) {
+        Annotation annotation = annotation(annotationId, actor);
+        VideoVersion version = videos.version(annotation.versionId, actor);
+        String projectId = projectOf(version);
+        if (actor.equals(annotation.authorId)) auth.allowProject(projectId, actor, "OWNER", "EDITOR", "REVIEWER");
+        else auth.allowProject(projectId, actor, "OWNER");
+        videos.requireCurrentVersion(version, actor);
+        annotation.status = "DELETED";
+        annotations.save(annotation);
+        audit(projectId, actor, "ANNOTATION_DELETED:" + annotationId);
+    }
+
+    public List<AuditEntry> audit(String projectId, String actor) {
+        auth.allowProject(projectId, actor, "OWNER");
+        var entries = logs.findByProjectIdOrderByCreatedAtDesc(projectId);
+        Map<String, String> names = directory.names(entries.stream().map(e -> e.actorId).toList());
+        return entries.stream()
+                .map(e -> new AuditEntry(e.id, e.actorId, names.getOrDefault(e.actorId, "Cuenta"), e.action, e.createdAt))
+                .toList();
+    }
+
+    private Annotation annotation(String id, String actor) {
+        Annotation annotation = annotations.findById(id).orElseThrow(NotFoundException::new);
+        if ("DELETED".equals(annotation.status)) throw new NotFoundException();
+        videos.version(annotation.versionId, actor);
+        return annotation;
+    }
+
+    private String projectOf(VideoVersion version) {
+        return videoStore.findById(version.videoId).orElseThrow(NotFoundException::new).projectId;
+    }
+
+    private void audit(String projectId, String actor, String action) {
+        AuditLog log = new AuditLog();
+        log.projectId = projectId;
+        log.actorId = actor;
+        log.action = action;
+        logs.save(log);
+    }
+
+    private static AnnotationView view(Annotation a, Map<String, String> names) {
+        return new AnnotationView(a.id, a.versionId, a.authorId, names.getOrDefault(a.authorId, "Cuenta"),
+                a.timestampMs, a.x, a.y, a.text, a.geometryJson, a.status, a.createdAt);
+    }
+
+    private static String preview(String text) {
+        return text.length() <= 80 ? text : text.substring(0, 77) + "…";
+    }
+}

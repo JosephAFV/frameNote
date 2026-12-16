@@ -19,6 +19,7 @@
     <table name="auditlog_records"/>
     <attributes>
       <id name="id"/>
+      <basic name="action"><column length="1000"/></basic>
     </attributes>
   </entity>
   <entity class="com.framenote.domain.Comment" access="FIELD">
@@ -44,6 +45,7 @@
     <table name="notification_records"/>
     <attributes>
       <id name="id"/>
+      <basic name="message"><column length="1000"/></basic>
     </attributes>
   </entity>
   <entity class="com.framenote.domain.Project" access="FIELD">
@@ -72,6 +74,24 @@
   </entity>
   <entity class="com.framenote.domain.Workspace" access="FIELD">
     <table name="workspace_records"/>
+    <attributes>
+      <id name="id"/>
+    </attributes>
+  </entity>
+  <entity class="com.framenote.domain.RefreshToken" access="FIELD">
+    <table name="refreshtoken_records"/>
+    <attributes>
+      <id name="id"/>
+    </attributes>
+  </entity>
+  <entity class="com.framenote.domain.OneTimeToken" access="FIELD">
+    <table name="onetimetoken_records"/>
+    <attributes>
+      <id name="id"/>
+    </attributes>
+  </entity>
+  <entity class="com.framenote.domain.Payment" access="FIELD">
+    <table name="payment_records"/>
     <attributes>
       <id name="id"/>
     </attributes>
