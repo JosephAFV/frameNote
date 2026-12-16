@@ -1,8 +1,36 @@
-# Configura los valores en un archivo .env (copia .env.example). Docker Compose lo lee automáticamente.
+# FrameNote en microservicios. Configura los valores en un archivo .env (copia .env.example).
+#
+#   navegador → frontend (Nginx) → api-gateway → servicio-* → PostgreSQL (una base por servicio)
+#
+# Solo el frontend y el gateway publican puertos (en 127.0.0.1). Los servicios se comunican por la red interna.
+
+x-service: &service
+  restart: unless-stopped
+  networks: [framenote-network]
+  depends_on:
+    db-setup:
+      condition: service_completed_successfully
+
+x-common-env: &common-env
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+  DB_USERNAME: ${DB_USERNAME:-framenote}
+  DB_PASSWORD: ${DB_PASSWORD:-framenote_dev}
+  JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdefghijklmnopqrstuvwxyz}
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-only-internal-token-0123456789}
+  APP_URL: ${APP_URL:-http://localhost:3000}
+  SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+  IDENTIDAD_URL: http://servicio-identidad:8081
+  ESPACIOS_URL: http://servicio-espacios:8082
+  VIDEOS_URL: http://servicio-videos:8083
+  REVISIONES_URL: http://servicio-revisiones:8084
+  PAGOS_URL: http://servicio-pagos:8085
+  NOTIFICACIONES_URL: http://servicio-notificaciones:8086
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    networks: [framenote-network]
     environment:
       POSTGRES_DB: framenote
       POSTGRES_USER: ${DB_USERNAME:-framenote}
@@ -13,45 +41,111 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
-    # Sin puertos publicados: solo el backend accede a la base dentro de la red de Compose.
 
-  backend:
-    build: .
-    restart: unless-stopped
-    ports: ["127.0.0.1:${BACKEND_PORT:-8080}:8080"]
+  # Crea las bases de cada servicio y, la primera vez, copia los datos de la base del monolito.
+  db-setup:
+    image: postgres:16-alpine
+    networks: [framenote-network]
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
-      DB_URL: jdbc:postgresql://postgres:5432/framenote
       DB_USERNAME: ${DB_USERNAME:-framenote}
       DB_PASSWORD: ${DB_PASSWORD:-framenote_dev}
-      MEDIA_DIR: /media
-      APP_URL: ${APP_URL:-http://localhost:3000}
-      CORS_ORIGINS: ${CORS_ORIGINS:-}
-      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdefghijklmnopqrstuvwxyz}
+    volumes: ["./deploy/db-setup.sh:/db-setup.sh:ro"]
+    entrypoint: ["sh", "/db-setup.sh"]
+    restart: "no"
+
+  servicio-identidad:
+    <<: *service
+    build: { context: ., target: servicio-identidad }
+    environment:
+      <<: *common-env
+      DB_URL: jdbc:postgresql://postgres:5432/identidad
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
+      PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
+
+  servicio-espacios:
+    <<: *service
+    build: { context: ., target: servicio-espacios }
+    environment:
+      <<: *common-env
+      DB_URL: jdbc:postgresql://postgres:5432/espacios
+
+  servicio-videos:
+    <<: *service
+    build: { context: ., target: servicio-videos }
+    environment:
+      <<: *common-env
+      DB_URL: jdbc:postgresql://postgres:5432/videos
+      MEDIA_DIR: /media
+    volumes: ["${MEDIA_HOST_DIR:-./media}:/media"]
+
+  servicio-revisiones:
+    <<: *service
+    build: { context: ., target: servicio-revisiones }
+    environment:
+      <<: *common-env
+      DB_URL: jdbc:postgresql://postgres:5432/revisiones
+
+  servicio-pagos:
+    <<: *service
+    build: { context: ., target: servicio-pagos }
+    environment:
+      <<: *common-env
+      DB_URL: jdbc:postgresql://postgres:5432/pagos
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
       PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
+
+  servicio-notificaciones:
+    <<: *service
+    build: { context: ., target: servicio-notificaciones }
+    environment:
+      <<: *common-env
+      DB_URL: jdbc:postgresql://postgres:5432/notificaciones
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-FrameNote <no-reply@framenote.local>}
+
+  api-gateway:
+    build: { context: ., target: api-gateway }
+    restart: unless-stopped
+    networks: [framenote-network]
+    ports: ["127.0.0.1:${BACKEND_PORT:-8080}:8080"]
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:3000}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
-    volumes: ["${MEDIA_HOST_DIR:-./media}:/media"]
+      IDENTIDAD_URL: http://servicio-identidad:8081
+      ESPACIOS_URL: http://servicio-espacios:8082
+      VIDEOS_URL: http://servicio-videos:8083
+      REVISIONES_URL: http://servicio-revisiones:8084
+      PAGOS_URL: http://servicio-pagos:8085
+      NOTIFICACIONES_URL: http://servicio-notificaciones:8086
+    depends_on:
+      servicio-identidad: { condition: service_healthy }
+      servicio-espacios: { condition: service_healthy }
+      servicio-videos: { condition: service_healthy }
+      servicio-revisiones: { condition: service_healthy }
+      servicio-pagos: { condition: service_healthy }
+      servicio-notificaciones: { condition: service_healthy }
 
   frontend:
     build: ./frontend
     restart: unless-stopped
+    networks: [framenote-network]
     ports: ["127.0.0.1:${FRONTEND_PORT:-3000}:80"]
     depends_on:
-      backend:
+      api-gateway:
         condition: service_healthy
+
+networks:
+  framenote-network:
 
 volumes:
   pgdata:

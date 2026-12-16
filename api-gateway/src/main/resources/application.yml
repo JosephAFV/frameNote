@@ -1,0 +1,121 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 3000
+        # Las subidas de video pueden tardar varios minutos.
+        response-timeout: 600s
+      globalcors:
+        cors-configurations:
+          '[/api/**]':
+            allowed-origins: ${APP_URL:http://localhost:3000}
+            allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+            allowed-headers: Authorization,Content-Type
+            allow-credentials: true
+            max-age: 3600
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+      # Las rutas más específicas tienen menor "order" y se evalúan primero.
+      routes:
+        # ---------- Revisiones: observaciones, dibujos y comentarios ----------
+        - id: servicio-revisiones
+          uri: ${REVISIONES_URL:http://localhost:8084}
+          order: 1
+          predicates:
+            - Path=/api/versions/*/annotations,/api/annotations/**
+        # ---------- Videos: videos, versiones y reproducción ----------
+        - id: servicio-videos
+          uri: ${VIDEOS_URL:http://localhost:8083}
+          order: 2
+          predicates:
+            - Path=/api/projects/*/videos,/api/videos/**,/api/versions/**,/api/media/**
+        # ---------- Pagos: planes y cobros ----------
+        - id: servicio-pagos
+          uri: ${PAGOS_URL:http://localhost:8085}
+          order: 3
+          predicates:
+            - Path=/api/billing/**,/api/workspaces/*/billing,/api/workspaces/*/billing/**
+        # ---------- Espacios: espacios, proyectos, integrantes e invitaciones ----------
+        - id: servicio-espacios
+          uri: ${ESPACIOS_URL:http://localhost:8082}
+          order: 4
+          predicates:
+            - Path=/api/workspace-access,/api/workspaces/**,/api/projects/**,/api/invitations/**
+        # ---------- Identidad: cuentas, sesiones y configuración pública ----------
+        - id: servicio-identidad
+          uri: ${IDENTIDAD_URL:http://localhost:8081}
+          order: 5
+          predicates:
+            - Path=/api/auth/**,/api/me,/api/me/**,/api/config
+        # ---------- Notificaciones ----------
+        - id: servicio-notificaciones
+          uri: ${NOTIFICACIONES_URL:http://localhost:8086}
+          order: 6
+          predicates:
+            - Path=/api/notifications,/api/notifications/**
+
+        # ---------- Documentación OpenAPI de cada servicio ----------
+        - id: docs-identidad
+          uri: ${IDENTIDAD_URL:http://localhost:8081}
+          predicates: [Path=/docs/identidad/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+        - id: docs-espacios
+          uri: ${ESPACIOS_URL:http://localhost:8082}
+          predicates: [Path=/docs/espacios/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+        - id: docs-videos
+          uri: ${VIDEOS_URL:http://localhost:8083}
+          predicates: [Path=/docs/videos/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+        - id: docs-revisiones
+          uri: ${REVISIONES_URL:http://localhost:8084}
+          predicates: [Path=/docs/revisiones/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+        - id: docs-pagos
+          uri: ${PAGOS_URL:http://localhost:8085}
+          predicates: [Path=/docs/pagos/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+        - id: docs-notificaciones
+          uri: ${NOTIFICACIONES_URL:http://localhost:8086}
+          predicates: [Path=/docs/notificaciones/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${SWAGGER_ENABLED:true}
+    urls-primary-name: API Gateway
+    urls:
+      - name: API Gateway
+        url: /v3/api-docs
+      - name: Servicio Identidad
+        url: /docs/identidad/v3/api-docs
+      - name: Servicio Espacios
+        url: /docs/espacios/v3/api-docs
+      - name: Servicio Videos
+        url: /docs/videos/v3/api-docs
+      - name: Servicio Revisiones
+        url: /docs/revisiones/v3/api-docs
+      - name: Servicio Pagos
+        url: /docs/pagos/v3/api-docs
+      - name: Servicio Notificaciones
+        url: /docs/notificaciones/v3/api-docs

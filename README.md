@@ -21,7 +21,7 @@ instante exacto de cada versión, responde en hilos y da seguimiento hasta aprob
 
 ## Ejecutar
 
-Requisito: Docker Desktop. Java y Maven solo hacen falta para correr las pruebas fuera de Docker.
+Requisito: Docker Desktop. Java 21 y Maven solo hacen falta para correr las pruebas fuera de Docker.
 
 ```powershell
 Copy-Item .env.example .env
@@ -29,43 +29,57 @@ docker compose up -d --build
 ```
 
 - Aplicación: <http://localhost:3000>
-- API directa: <http://localhost:8080/api> · Swagger: <http://localhost:8080/swagger-ui.html>
+- API Gateway: <http://localhost:8080/api> · Swagger de todos los servicios: <http://localhost:8080/swagger-ui.html>
+  (con `SWAGGER_ENABLED=true`)
 
 Sin credenciales todo funciona en **modo demostración**: los pagos son simulados, los correos se ven en
-`docker compose logs backend` y el botón de Google no aparece. Para activar Google, PayPal y el correo
-sigue **[docs/API_KEYS.md](docs/API_KEYS.md)**.
+`docker compose logs servicio-notificaciones` y el botón de Google no aparece. Para activar Google, PayPal y
+el correo sigue **[docs/API_KEYS.md](docs/API_KEYS.md)**. En `.env` define también `INTERNAL_TOKEN`, la clave
+que usan los servicios para hablar entre ellos.
 
 Si el puerto 3000 u 8080 está ocupado, cambia `FRONTEND_PORT` o `BACKEND_PORT` (y `APP_URL`) en `.env`.
 
-## Arquitectura (Onion)
+## Arquitectura de microservicios
+
+```
+navegador ──► frontend (Nginx) ──► api-gateway (Spring Cloud Gateway) ──► servicio-*
+                                                                            │
+                                     PostgreSQL: una base de datos por servicio
+```
+
+| Servicio | Puerto | Responsabilidad | Base de datos |
+|---|---|---|---|
+| `api-gateway` | 8080 | Punto de entrada único, rutas `/api/**`, CORS y Swagger agregado | — |
+| `servicio-identidad` | 8081 | Cuentas, login, Google, JWT, refresh tokens, recuperación de contraseña | `identidad` |
+| `servicio-espacios` | 8082 | Espacios, planes vigentes, cuota, proyectos, equipo, invitaciones, auditoría | `espacios` |
+| `servicio-videos` | 8083 | Videos, versiones, subida MP4, streaming firmado, limpieza de archivos | `videos` |
+| `servicio-revisiones` | 8084 | Observaciones con dibujo, hilos y su seguimiento | `revisiones` |
+| `servicio-pagos` | 8085 | Checkout y captura con PayPal (o simulado), historial de pagos | `pagos` |
+| `servicio-notificaciones` | 8086 | Avisos dentro de la app y envío de correos SMTP | `notificaciones` |
+| `common` | — | Núcleo compartido: excepciones, `Plan`, seguridad JWT, cliente interno | — |
+
+- **Autenticación**: solo identidad firma el JWT; los demás servicios lo validan con el mismo `JWT_SECRET`.
+- **Comunicación interna**: HTTP síncrono a rutas `/internal/**` protegidas con la cabecera `X-Internal-Token`.
+  El gateway nunca enruta `/internal`. Los errores remotos se traducen a las mismas excepciones de dominio.
+- **Consistencia entre servicios**:
+  - Subir un video reserva la cuota en espacios antes de guardar el archivo y la devuelve si algo falla (compensación).
+  - Un pago capturado queda `CAPTURED` hasta que espacios activa el plan. La activación es idempotente por id de pago y se reintenta cada minuto, así que nunca se cobra sin activar ni se activa dos veces.
+  - Los correos y avisos se envían después de confirmar la transacción.
+- **Datos**: la primera vez, el contenedor `db-setup` crea las bases y copia a cada servicio sus tablas
+  desde la base del monolito (`framenote`), si existe. Después Flyway de cada servicio gestiona su esquema.
+
+### Capas dentro de cada servicio (Onion)
 
 ```
 api ──► application ──► domain
  │           ▲
- └──► infrastructure (implementa los puertos de application)
-config = raíz de composición (conecta casos de uso con adaptadores)
+ └──► infrastructure (implementa los puertos de application, incluidos los clientes HTTP a otros servicios)
+config = raíz de composición
 ```
 
-| Capa | Contenido | Depende de |
-|---|---|---|
-| `domain` | Modelos, `Plan`, `BusinessRules`, excepciones de negocio | Nada (Java puro) |
-| `application` | Casos de uso (`*Service`) y puertos (`port/*`) | `domain` |
-| `infrastructure` | Spring Data, JWT, BCrypt, Google, PayPal, SMTP, disco, lector MP4, tareas programadas | `application`, `domain` |
-| `api` | Controladores REST y traducción de errores a HTTP | `application` |
-| `config` / `security` | Beans, transacciones, propiedades, cadena de seguridad | Todas |
-
-La capa de aplicación **no importa nada de Spring**:
-
-- Las transacciones se declaran desde `config/TransactionConfig`: cada método público de un `*Service`
-  corre en su propia transacción.
-- Los servicios se crean en `config/ApplicationConfig`.
-- La tecnología externa (contraseñas, tokens, Google, pagos, almacenamiento, correo, inspección de medios,
-  eventos de transacción) se usa a través de puertos.
-
-Por eso los casos de uso se prueban con adaptadores en memoria, sin Spring ni base de datos
-(`src/test/java/com/framenote/application`).
-
-El esquema de la base lo gestiona **Flyway** (`src/main/resources/db/migration`) y Hibernate solo lo valida.
+La capa de aplicación **no importa nada de Spring**. Los demás servicios son puertos más
+(`ProjectDirectory`, `WorkspacePlans`, `ReviewContext`, `Notifier`, `AccountDirectory`). Por eso los casos de
+uso se prueban con dobles en memoria, sin Spring, base de datos ni red.
 
 ## Pruebas
 
@@ -73,13 +87,14 @@ El esquema de la base lo gestiona **Flyway** (`src/main/resources/db/migration`)
 mvn test
 ```
 
-Hay 22 pruebas que no necesitan base de datos:
+Hay 27 pruebas unitarias repartidas por servicio. Cubren:
 
-- Reglas del dominio y planes.
+- Reglas de dominio y planes.
 - Lector de MP4.
-- Rotación y reutilización de refresh tokens.
-- Restablecimiento de contraseña y vinculación con Google.
-- Captura idempotente de pagos, importe alterado y vencimiento de planes.
+- Refresh tokens y Google.
+- Cuota y planes de espacios.
+- Permisos de observaciones.
+- Pagos idempotentes, incluida la activación diferida cuando espacios no responde.
 
 ## API principal
 
@@ -106,6 +121,6 @@ Los errores tienen siempre la forma `{"error": "mensaje", "code": "RULE_VIOLATIO
 
 ## Datos
 
-- PostgreSQL guarda sus datos en el volumen `pgdata`, que no se publica fuera de Docker.
+- PostgreSQL guarda las seis bases en el volumen `pgdata`, que no se publica fuera de Docker.
 - Los MP4 se guardan en `./media` (o en `MEDIA_HOST_DIR`).
-- Al borrar contenido, sus archivos se eliminan en segundo plano y la cuota se libera.
+- Al borrar contenido, el servicio de videos elimina sus archivos en segundo plano y pide a espacios liberar la cuota.

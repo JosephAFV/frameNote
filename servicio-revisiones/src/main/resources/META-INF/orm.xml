@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapeo JPA fuera del dominio: las entidades no tienen anotaciones de persistencia. -->
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.1">
+  <entity class="com.framenote.revisiones.domain.Annotation" access="FIELD">
+    <table name="annotation_records"/>
+    <attributes>
+      <id name="id"/>
+      <basic name="text"><column length="4000"/></basic>
+      <basic name="geometryJson"><column column-definition="text"/></basic>
+    </attributes>
+  </entity>
+  <entity class="com.framenote.revisiones.domain.Comment" access="FIELD">
+    <table name="comment_records"/>
+    <attributes>
+      <id name="id"/>
+      <basic name="text"><column length="4000"/></basic>
+    </attributes>
+  </entity>
+</entity-mappings>

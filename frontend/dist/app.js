@@ -13,7 +13,7 @@ let navigationGeneration = 0;
 let refreshing = null;
 let unreadBadge;
 
-const labels = {DRAFT:'Borrador',EDITING:'En edición',IN_REVIEW:'En revisión',CHANGES_REQUESTED:'Cambios solicitados',APPROVED:'Aprobado',ARCHIVED:'Archivado',PENDING:'Pendiente',IN_PROGRESS:'En curso',RESOLVED:'Resuelta',REOPENED:'Reabierta',OWNER:'Propietario',EDITOR:'Editor',REVIEWER:'Revisor',MEMBER:'Integrante',FREE:'Free',PRO:'Pro',STUDIO:'Studio',CREATED:'Iniciado',COMPLETED:'Pagado',FAILED:'Fallido',CANCELLED:'Cancelado'};
+const labels = {DRAFT:'Borrador',EDITING:'En edición',IN_REVIEW:'En revisión',CHANGES_REQUESTED:'Cambios solicitados',APPROVED:'Aprobado',ARCHIVED:'Archivado',PENDING:'Pendiente',IN_PROGRESS:'En curso',RESOLVED:'Resuelta',REOPENED:'Reabierta',OWNER:'Propietario',EDITOR:'Editor',REVIEWER:'Revisor',MEMBER:'Integrante',FREE:'Free',PRO:'Pro',STUDIO:'Studio',CREATED:'Iniciado',CAPTURED:'Pago recibido',COMPLETED:'Pagado',FAILED:'Fallido',CANCELLED:'Cancelado'};
 // Mismas reglas que BusinessRules.projectTransitions en el backend (el servidor vuelve a validarlas).
 const projectTransitions = [
   ['DRAFT','EDITING',['OWNER','EDITOR']],['CHANGES_REQUESTED','EDITING',['OWNER','EDITOR']],

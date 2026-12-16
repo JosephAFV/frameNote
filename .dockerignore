@@ -1,6 +1,9 @@
-target/
-media/
+**/target/
+/media/
 frontend/
+deploy/
+docs/
+src/
 .git/
 .idea/
 .vscode/
