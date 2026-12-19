@@ -1,5 +1,6 @@
 package com.framenote.videos.api;
 
+import com.framenote.common.security.GatewayHeaders;
 import com.framenote.videos.application.VideoService;
 import com.framenote.videos.application.Views.MediaLink;
 import com.framenote.videos.application.port.MediaContent;
@@ -15,8 +16,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -34,45 +33,52 @@ public class VideoController {
     public record VideoRequest(String title) {}
 
     @PostMapping("/projects/{pid}/videos")
-    public Video create(@PathVariable String pid, @RequestBody VideoRequest r, @AuthenticationPrincipal Jwt jwt) {
-        return videos.create(pid, jwt.getSubject(), r.title());
+    public Video create(@PathVariable String pid, @RequestBody VideoRequest r,
+                        @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return videos.create(pid, accountId, r.title());
     }
 
     @GetMapping("/projects/{pid}/videos")
-    public List<Video> list(@PathVariable String pid, @AuthenticationPrincipal Jwt jwt) {
-        return videos.list(pid, jwt.getSubject());
+    public List<Video> list(@PathVariable String pid,
+                            @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return videos.list(pid, accountId);
     }
 
     @GetMapping("/videos/{vid}")
-    public Video video(@PathVariable String vid, @AuthenticationPrincipal Jwt jwt) {
-        return videos.video(vid, jwt.getSubject());
+    public Video video(@PathVariable String vid,
+                       @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return videos.video(vid, accountId);
     }
 
     @GetMapping("/videos/{vid}/versions")
-    public List<VideoVersion> versions(@PathVariable String vid, @AuthenticationPrincipal Jwt jwt) {
-        return videos.versions(vid, jwt.getSubject());
+    public List<VideoVersion> versions(@PathVariable String vid,
+                                       @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return videos.versions(vid, accountId);
     }
 
-    /** durationMs es opcional: el servidor lee la duración real del MP4. */
+    /** durationMs es opcional: el servidor lee la duración real del archivo de video. */
     @PostMapping(value = "/videos/{vid}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public VideoVersion upload(@PathVariable String vid, @RequestParam(required = false) Long durationMs,
                                @RequestParam(required = false) String changeNotes,
-                               @RequestParam MultipartFile file, @AuthenticationPrincipal Jwt jwt) {
+                               @RequestParam MultipartFile file,
+                               @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
         MediaContent content = new MediaContent() {
             @Override public long size() { return file.getSize(); }
             @Override public InputStream open() throws IOException { return file.getInputStream(); }
         };
-        return videos.upload(vid, jwt.getSubject(), durationMs, content, changeNotes);
+        return videos.upload(vid, accountId, durationMs, content, changeNotes);
     }
 
     @GetMapping("/versions/{id}")
-    public VideoVersion version(@PathVariable String id, @AuthenticationPrincipal Jwt jwt) {
-        return videos.version(id, jwt.getSubject());
+    public VideoVersion version(@PathVariable String id,
+                                @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return videos.version(id, accountId);
     }
 
     @GetMapping("/versions/{id}/stream")
-    public MediaLink stream(@PathVariable String id, @AuthenticationPrincipal Jwt jwt) {
-        return videos.streamLink(id, jwt.getSubject());
+    public MediaLink stream(@PathVariable String id,
+                            @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return videos.streamLink(id, accountId);
     }
 
     /** Público pero protegido por firma temporal. Spring atiende "Range" para que el video se reproduzca por partes. */
@@ -87,14 +93,16 @@ public class VideoController {
     }
 
     @DeleteMapping("/videos/{vid}")
-    public Map<String, Boolean> deleteVideo(@PathVariable String vid, @AuthenticationPrincipal Jwt jwt) {
-        videos.deleteVideo(vid, jwt.getSubject());
+    public Map<String, Boolean> deleteVideo(@PathVariable String vid,
+                                            @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        videos.deleteVideo(vid, accountId);
         return Map.of("deleted", true);
     }
 
     @DeleteMapping("/versions/{id}")
-    public Map<String, Boolean> deleteVersion(@PathVariable String id, @AuthenticationPrincipal Jwt jwt) {
-        videos.deleteVersion(id, jwt.getSubject());
+    public Map<String, Boolean> deleteVersion(@PathVariable String id,
+                                              @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        videos.deleteVersion(id, accountId);
         return Map.of("deleted", true);
     }
 }

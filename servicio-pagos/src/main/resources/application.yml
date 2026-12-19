@@ -37,14 +37,8 @@ management:
         enabled: true
 
 framenote:
-  jwt:
-    # Valor solo para desarrollo. En producción define JWT_SECRET (>= 32 caracteres aleatorios).
-    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdefghijklmnopqrstuvwxyz}
-    issuer: framenote
   internal:
     token: ${INTERNAL_TOKEN:dev-only-internal-token-0123456789}
-  public-paths:
-    - GET /api/billing/plans
   services:
     identidad: ${IDENTIDAD_URL:http://localhost:8081}
     espacios: ${ESPACIOS_URL:http://localhost:8082}

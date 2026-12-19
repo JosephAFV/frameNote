@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "identidad")
 public record IdentidadProperties(
         String appUrl,
-        Duration accessTtl,
         Session session,
         Duration passwordResetTtl,
         Google google,

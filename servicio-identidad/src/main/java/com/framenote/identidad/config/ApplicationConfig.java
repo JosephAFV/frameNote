@@ -1,27 +1,21 @@
 package com.framenote.identidad.config;
 
-import com.framenote.common.CommonProperties;
 import com.framenote.common.internal.Notifier;
 import com.framenote.identidad.application.AccountService;
 import com.framenote.identidad.application.ApplicationSettings;
 import com.framenote.identidad.application.AuthService;
 import com.framenote.identidad.application.port.*;
 import com.framenote.identidad.infrastructure.web.AuthRateLimitFilter;
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
-import com.nimbusds.jose.proc.SecurityContext;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 /**
- * Raíz de composición del servicio de identidad: conecta los casos de uso (que no conocen Spring)
- * con los adaptadores de infraestructura.
+ * Raíz de composición del servicio de cuentas/usuarios.
+ * Este servicio NO conoce JWT ni JWT_SECRET: verifica credenciales y el API Gateway firma/valida los JWT.
  */
 @Configuration
 @EnableConfigurationProperties(IdentidadProperties.class)
@@ -35,13 +29,6 @@ public class ApplicationConfig {
     @Bean
     ApplicationSettings applicationSettings(IdentidadProperties p) {
         return new ApplicationSettings(p.appUrl(), p.session().refreshTtl(), p.passwordResetTtl());
-    }
-
-    /** Solo este servicio firma tokens; los demás únicamente los verifican. */
-    @Bean
-    JwtEncoder jwtEncoder(CommonProperties properties) {
-        byte[] secret = properties.jwt().secret().getBytes(StandardCharsets.UTF_8);
-        return new NimbusJwtEncoder(new ImmutableSecret<SecurityContext>(secret));
     }
 
     @Bean
@@ -59,9 +46,9 @@ public class ApplicationConfig {
 
     @Bean
     AuthService authService(AccountStore accounts, WorkspaceProvisioner workspaces, RefreshTokenStore refresh,
-                            OneTimeTokenStore oneTime, PasswordHasher hasher, AccessTokenIssuer issuer,
+                            OneTimeTokenStore oneTime, PasswordHasher hasher,
                             ExternalIdentityVerifier google, Notifier notifier, ApplicationSettings settings,
                             Clock clock) {
-        return new AuthService(accounts, workspaces, refresh, oneTime, hasher, issuer, google, notifier, settings, clock);
+        return new AuthService(accounts, workspaces, refresh, oneTime, hasher, google, notifier, settings, clock);
     }
 }

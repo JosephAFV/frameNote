@@ -1,5 +1,6 @@
 package com.framenote.identidad.api;
 
+import com.framenote.common.security.GatewayHeaders;
 import com.framenote.identidad.application.AccountService;
 import com.framenote.identidad.application.AuthService;
 import com.framenote.identidad.application.Views.Profile;
@@ -7,8 +8,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -28,19 +27,21 @@ public class MeController {
     public record ChangePassword(String currentPassword, @NotBlank String newPassword) {}
 
     @GetMapping
-    public Profile me(@AuthenticationPrincipal Jwt jwt) {
-        return accounts.profile(jwt.getSubject());
+    public Profile me(@RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return accounts.profile(accountId);
     }
 
     @PatchMapping
-    public Profile rename(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Rename r) {
-        return accounts.rename(jwt.getSubject(), r.name());
+    public Profile rename(@RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId, @Valid @RequestBody Rename r) {
+        return accounts.rename(accountId, r.name());
     }
 
-    /** Cambia la contraseña, cierra las demás sesiones y entrega una sesión nueva a este navegador. */
+    /** Cambia la contraseña, cierra las demás sesiones y el API Gateway emite un nuevo JWT. */
     @PostMapping("/password")
-    public ResponseEntity<Map<String, Object>> password(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePassword r) {
-        accounts.changePassword(jwt.getSubject(), r.currentPassword(), r.newPassword());
-        return cookies.respond(auth.restartSessions(jwt.getSubject()));
+    public ResponseEntity<Map<String, Object>> password(
+            @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId,
+            @Valid @RequestBody ChangePassword r) {
+        accounts.changePassword(accountId, r.currentPassword(), r.newPassword());
+        return cookies.respond(auth.restartSessions(accountId));
     }
 }

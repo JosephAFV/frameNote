@@ -97,6 +97,31 @@ management:
       probes:
         enabled: true
 
+gateway:
+  auth:
+    jwt:
+      # Único lugar del sistema donde existe JWT_SECRET (emisión y validación exclusivas del API Gateway).
+      secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdefghijklmnopqrstuvwxyz}
+      issuer: framenote
+      access-ttl: ${JWT_ACCESS_TTL:15m}
+    public-paths:
+      - POST /api/auth/register
+      - POST /api/auth/login
+      - POST /api/auth/google
+      - POST /api/auth/refresh
+      - POST /api/auth/logout
+      - POST /api/auth/password/forgot
+      - POST /api/auth/password/reset
+      - GET /api/config
+      - GET /api/media/**
+      - GET /api/billing/plans
+    session-issuing-paths:
+      - POST /api/auth/register
+      - POST /api/auth/login
+      - POST /api/auth/google
+      - POST /api/auth/refresh
+      - POST /api/me/password
+
 springdoc:
   api-docs:
     path: /v3/api-docs

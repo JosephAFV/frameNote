@@ -1,11 +1,10 @@
 package com.framenote.notificaciones.api;
 
+import com.framenote.common.security.GatewayHeaders;
 import com.framenote.notificaciones.application.NotificationService;
 import com.framenote.notificaciones.application.Views.NotificationView;
 import java.util.List;
 import java.util.Map;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,24 +17,25 @@ public class NotificationController {
     }
 
     @GetMapping
-    public List<NotificationView> list(@AuthenticationPrincipal Jwt jwt) {
-        return notifications.list(jwt.getSubject());
+    public List<NotificationView> list(@RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return notifications.list(accountId);
     }
 
     @GetMapping("/unread-count")
-    public Map<String, Long> unread(@AuthenticationPrincipal Jwt jwt) {
-        return Map.of("count", notifications.unreadCount(jwt.getSubject()));
+    public Map<String, Long> unread(@RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        return Map.of("count", notifications.unreadCount(accountId));
     }
 
     @PostMapping("/{id}/read")
-    public Map<String, Boolean> read(@PathVariable String id, @AuthenticationPrincipal Jwt jwt) {
-        notifications.markRead(id, jwt.getSubject());
+    public Map<String, Boolean> read(@PathVariable String id,
+                                     @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        notifications.markRead(id, accountId);
         return Map.of("ok", true);
     }
 
     @PostMapping("/read-all")
-    public Map<String, Boolean> readAll(@AuthenticationPrincipal Jwt jwt) {
-        notifications.markAllRead(jwt.getSubject());
+    public Map<String, Boolean> readAll(@RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
+        notifications.markAllRead(accountId);
         return Map.of("ok", true);
     }
 }

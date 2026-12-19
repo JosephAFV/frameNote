@@ -3,7 +3,6 @@ package com.framenote.identidad.application;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.framenote.identidad.application.Views.Session;
-import com.framenote.identidad.application.port.AccessTokenIssuer;
 import com.framenote.identidad.application.port.ExternalIdentityVerifier;
 import com.framenote.common.domain.AuthenticationFailedException;
 import com.framenote.common.domain.RuleViolationException;
@@ -28,7 +27,6 @@ class AuthServiceTest {
         refreshTokens = new InMemory.RefreshTokens();
         mailbox = new InMemory.Mailbox();
         clock = new InMemory.MutableClock(Instant.parse("2026-12-01T10:00:00Z"));
-        AccessTokenIssuer issuer = account -> new AccessTokenIssuer.IssuedToken("jwt-" + account.id, clock.instant().plusSeconds(900));
         ExternalIdentityVerifier google = new ExternalIdentityVerifier() {
             public boolean enabled() { return true; }
             public ExternalIdentity verify(String credential) {
@@ -39,7 +37,7 @@ class AuthServiceTest {
         ApplicationSettings settings = new ApplicationSettings("http://localhost:3000", Duration.ofDays(30),
                 Duration.ofMinutes(60));
         auth = new AuthService(accounts, workspaces, refreshTokens, new InMemory.OneTimeTokens(),
-                new InMemory.PlainHasher(), issuer, google, mailbox, settings, clock);
+                new InMemory.PlainHasher(), google, mailbox, settings, clock);
     }
 
     @Test

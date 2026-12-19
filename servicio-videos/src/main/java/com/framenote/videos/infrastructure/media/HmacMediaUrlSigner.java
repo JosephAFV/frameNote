@@ -10,13 +10,13 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Component;
 
-/** Firma HMAC-SHA256 de "versión:vencimiento" con una clave derivada del secreto del JWT. */
+/** Firma HMAC-SHA256 de "versión:vencimiento" con una clave derivada del secreto interno del servicio. */
 @Component
 public class HmacMediaUrlSigner implements MediaUrlSigner {
     private final byte[] key;
 
     public HmacMediaUrlSigner(CommonProperties properties) {
-        this.key = ("media:" + properties.jwt().secret()).getBytes(StandardCharsets.UTF_8);
+        this.key = ("media:" + properties.internal().token()).getBytes(StandardCharsets.UTF_8);
     }
 
     @Override

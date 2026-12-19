@@ -2,7 +2,6 @@ package com.framenote.identidad.application;
 
 import com.framenote.identidad.application.Views.Session;
 import com.framenote.identidad.application.port.*;
-import com.framenote.identidad.application.port.AccessTokenIssuer.IssuedToken;
 import com.framenote.identidad.application.port.ExternalIdentityVerifier.ExternalIdentity;
 import com.framenote.identidad.domain.*;
 import com.framenote.common.domain.*;
@@ -13,8 +12,8 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Registro, inicio de sesión (contraseña o Google), sesiones con refresh token rotativo y
- * recuperación de contraseña. No conoce JWT, BCrypt, Google ni HTTP: usa los puertos.
+ * Registro, verificación de credenciales (contraseña o Google), sesiones con refresh token rotativo y
+ * recuperación de contraseña. No emite ni valida JWT: el API Gateway se encarga del JWT.
  */
 public class AuthService {
     /** Margen para dos pestañas que renuevan la sesión casi a la vez. */
@@ -25,21 +24,19 @@ public class AuthService {
     private final RefreshTokenStore refreshTokens;
     private final OneTimeTokenStore oneTimeTokens;
     private final PasswordHasher hasher;
-    private final AccessTokenIssuer tokenIssuer;
     private final ExternalIdentityVerifier google;
     private final Notifier notifier;
     private final ApplicationSettings settings;
     private final Clock clock;
 
     public AuthService(AccountStore accounts, WorkspaceProvisioner workspaces, RefreshTokenStore refreshTokens,
-                       OneTimeTokenStore oneTimeTokens, PasswordHasher hasher, AccessTokenIssuer tokenIssuer,
+                       OneTimeTokenStore oneTimeTokens, PasswordHasher hasher,
                        ExternalIdentityVerifier google, Notifier notifier, ApplicationSettings settings, Clock clock) {
         this.accounts = accounts;
         this.workspaces = workspaces;
         this.refreshTokens = refreshTokens;
         this.oneTimeTokens = oneTimeTokens;
         this.hasher = hasher;
-        this.tokenIssuer = tokenIssuer;
         this.google = google;
         this.notifier = notifier;
         this.settings = settings;
@@ -218,14 +215,13 @@ public class AuthService {
     }
 
     private Session openSession(Account account) {
-        IssuedToken access = tokenIssuer.issue(account);
         String raw = SecureTokens.generate();
         RefreshToken refresh = new RefreshToken();
         refresh.accountId = account.id;
         refresh.tokenHash = SecureTokens.hash(raw);
         refresh.expiresAt = clock.instant().plus(settings.refreshTokenTtl());
         refreshTokens.save(refresh);
-        return new Session(access.value(), access.expiresAt(), raw, refresh.expiresAt, account.id);
+        return new Session(account.id, account.email, account.name, raw, refresh.expiresAt);
     }
 
     /** El espacio personal vive en el servicio de espacios. Si esa llamada falla, la cuenta no se crea. */
