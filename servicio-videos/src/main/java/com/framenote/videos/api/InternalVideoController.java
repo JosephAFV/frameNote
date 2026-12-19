@@ -20,6 +20,11 @@ public class InternalVideoController {
         return videos.versionContext(id, accountId);
     }
 
+    @GetMapping("/projects/{pid}/latest-versions")
+    public java.util.List<com.framenote.videos.application.Views.LatestVersion> latest(@PathVariable String pid) {
+        return videos.latestVersions(pid);
+    }
+
     @GetMapping("/projects/{pid}/available-version")
     public Map<String, Boolean> available(@PathVariable String pid) {
         return Map.of("available", videos.hasAvailableVersion(pid));

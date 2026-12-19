@@ -14,7 +14,8 @@ spring:
       globalcors:
         cors-configurations:
           '[/api/**]':
-            allowed-origins: ${APP_URL:http://localhost:3000}
+            # Lista separada por comas. Por defecto solo APP_URL; añade aquí, p. ej., la URL de un túnel público.
+            allowed-origins: ${CORS_ALLOWED_ORIGINS:${APP_URL:http://localhost:3000}}
             allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
             allowed-headers: Authorization,Content-Type
             allow-credentials: true
@@ -28,7 +29,7 @@ spring:
           uri: ${REVISIONES_URL:http://localhost:8084}
           order: 1
           predicates:
-            - Path=/api/versions/*/annotations,/api/annotations/**
+            - Path=/api/versions/*/annotations,/api/annotations/**,/api/projects/*/review-summary
         # ---------- Videos: videos, versiones y reproducción ----------
         - id: servicio-videos
           uri: ${VIDEOS_URL:http://localhost:8083}

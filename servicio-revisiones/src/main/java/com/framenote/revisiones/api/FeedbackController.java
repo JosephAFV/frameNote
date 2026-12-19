@@ -52,4 +52,10 @@ public class FeedbackController {
         feedback.delete(aid, jwt.getSubject());
         return Map.of("deleted", true);
     }
+
+    @GetMapping("/projects/{pid}/review-summary")
+    public com.framenote.revisiones.application.Views.ReviewSummary summary(@PathVariable String pid,
+                                                                           @AuthenticationPrincipal Jwt jwt) {
+        return feedback.summary(pid, jwt.getSubject());
+    }
 }

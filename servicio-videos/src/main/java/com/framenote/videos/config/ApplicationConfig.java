@@ -1,5 +1,6 @@
 package com.framenote.videos.config;
 
+import com.framenote.common.internal.Notifier;
 import com.framenote.common.tx.TransactionEvents;
 import com.framenote.videos.application.ApplicationSettings;
 import com.framenote.videos.application.MediaCleanupService;
@@ -23,8 +24,9 @@ public class ApplicationConfig {
     @Bean
     VideoService videoService(ProjectDirectory projects, VideoStore videos, VideoVersionStore versions,
                               MediaStorage storage, MediaInspector inspector, MediaUrlSigner signer,
-                              TransactionEvents transactions, VideosProperties properties, Clock clock) {
-        return new VideoService(projects, videos, versions, storage, inspector, signer, transactions,
+                              TransactionEvents transactions, Notifier notifier, VideosProperties properties,
+                              Clock clock) {
+        return new VideoService(projects, videos, versions, storage, inspector, signer, transactions, notifier,
                 new ApplicationSettings(properties.media().linkTtl()), clock);
     }
 

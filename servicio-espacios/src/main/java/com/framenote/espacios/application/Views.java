@@ -15,6 +15,12 @@ public final class Views {
 
     public record ProjectAccess(Project project, String role) {}
 
+    /** Datos editables de un proyecto. */
+    public record ProjectDetails(String name, String client, String description, java.time.LocalDate dueDate) {}
+
+    /** Proyecto en el panel principal: rol de la cuenta, espacio y si está vencido. */
+    public record ProjectCard(Project project, String role, String workspaceName, boolean overdue) {}
+
     public record Member(String accountId, String name, String email, String role) {}
 
     public record PendingInvitation(String id, String email, String role, Instant expiresAt) {}

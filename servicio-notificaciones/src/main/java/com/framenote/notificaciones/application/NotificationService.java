@@ -17,25 +17,35 @@ public class NotificationService {
     }
 
     public void notify(String recipientId, String message) {
+        notify(recipientId, message, null);
+    }
+
+    public void notify(String recipientId, String message, String link) {
         Notification notification = new Notification();
         notification.recipientId = recipientId;
         notification.message = message;
+        notification.link = Notification.safeLink(link);
         notifications.save(notification);
     }
 
     /** Un mismo aviso para varias personas (lo usan los demás servicios). */
     public int deliver(List<String> recipientIds, String message) {
+        return deliver(recipientIds, message, null);
+    }
+
+    /** Un mismo aviso, con enlace opcional a la pantalla relacionada. */
+    public int deliver(List<String> recipientIds, String message, String link) {
         if (message == null || message.isBlank()) throw new RuleViolationException("Mensaje vacío");
         String text = message.length() > 1000 ? message.substring(0, 999) + "…" : message;
         List<String> recipients = recipientIds == null ? List.of() : recipientIds.stream()
                 .filter(id -> id != null && !id.isBlank()).distinct().toList();
-        recipients.forEach(id -> notify(id, text));
+        recipients.forEach(id -> notify(id, text, link));
         return recipients.size();
     }
 
     public List<NotificationView> list(String user) {
         return notifications.findTop100ByRecipientIdOrderByCreatedAtDesc(user).stream()
-                .map(n -> new NotificationView(n.id, n.message, n.readFlag, n.createdAt))
+                .map(n -> new NotificationView(n.id, n.message, n.link, n.readFlag, n.createdAt))
                 .toList();
     }
 

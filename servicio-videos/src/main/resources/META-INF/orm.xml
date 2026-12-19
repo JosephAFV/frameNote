@@ -11,6 +11,7 @@
     <table name="videoversion_records"/>
     <attributes>
       <id name="id"/>
+      <basic name="changeNotes"><column length="1000"/></basic>
     </attributes>
   </entity>
 </entity-mappings>

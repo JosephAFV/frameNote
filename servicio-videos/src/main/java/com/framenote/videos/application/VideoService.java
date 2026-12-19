@@ -1,6 +1,7 @@
 package com.framenote.videos.application;
 
 import com.framenote.common.domain.*;
+import com.framenote.common.internal.Notifier;
 import com.framenote.common.tx.TransactionEvents;
 import com.framenote.videos.application.Views.MediaLink;
 import com.framenote.videos.application.Views.VersionContext;
@@ -26,12 +27,13 @@ public class VideoService {
     private final MediaInspector inspector;
     private final MediaUrlSigner signer;
     private final TransactionEvents transactions;
+    private final Notifier notifier;
     private final ApplicationSettings settings;
     private final Clock clock;
 
     public VideoService(ProjectDirectory projects, VideoStore videos, VideoVersionStore versions, MediaStorage storage,
                         MediaInspector inspector, MediaUrlSigner signer, TransactionEvents transactions,
-                        ApplicationSettings settings, Clock clock) {
+                        Notifier notifier, ApplicationSettings settings, Clock clock) {
         this.projects = projects;
         this.videos = videos;
         this.versions = versions;
@@ -39,6 +41,7 @@ public class VideoService {
         this.inspector = inspector;
         this.signer = signer;
         this.transactions = transactions;
+        this.notifier = notifier;
         this.settings = settings;
         this.clock = clock;
     }
@@ -87,6 +90,17 @@ public class VideoService {
                 version.status, latest, project.editable(), project.role());
     }
 
+    /** Última versión disponible de cada video activo del proyecto (para el resumen de revisión). */
+    public List<Views.LatestVersion> latestVersions(String projectId) {
+        List<Views.LatestVersion> result = new java.util.ArrayList<>();
+        for (Video video : videos.findByProjectId(projectId)) {
+            if ("DELETED".equals(video.status)) continue;
+            history(video.id).stream().filter(v -> "AVAILABLE".equals(v.status)).findFirst()
+                    .ifPresent(v -> result.add(new Views.LatestVersion(video.id, video.title, v.id, v.version)));
+        }
+        return result;
+    }
+
     public boolean hasAvailableVersion(String projectId) {
         return versions.existsAvailableInProject(projectId);
     }
@@ -97,8 +111,15 @@ public class VideoService {
      * archivo; si algo falla después, se devuelve (compensación).
      */
     public VideoVersion upload(String videoId, String user, Long clientDurationMs, MediaContent file) {
+        return upload(videoId, user, clientDurationMs, file, null);
+    }
+
+    /** @param changeNotes qué cambió respecto a la versión anterior (opcional, se muestra a los revisores) */
+    public VideoVersion upload(String videoId, String user, Long clientDurationMs, MediaContent file, String changeNotes) {
         Video video = video(videoId, user);
-        requireEditor(projects.context(video.projectId, user));
+        ProjectContext project = projects.context(video.projectId, user);
+        requireEditor(project);
+        String notes = VideoVersion.validChangeNotes(changeNotes);
         if (file == null || file.size() <= 0) throw new RuleViolationException("Selecciona un archivo MP4");
 
         MediaInfo info = inspector.inspect(file);
@@ -131,8 +152,17 @@ public class VideoService {
         version.sizeBytes = size;
         version.status = "AVAILABLE";
         version.storageKey = key;
+        version.changeNotes = notes;
         versions.save(version);
         projects.record(video.projectId, user, "VERSION_UPLOADED:" + version.id + ":v" + number);
+        // Los revisores necesitan saber que hay algo nuevo que revisar.
+        List<String> team = project.members().stream()
+                .map(ProjectDirectory.MemberRole::accountId)
+                .filter(id -> !id.equals(user))
+                .toList();
+        notifier.notify(team, "Nueva versión " + number + " de «" + video.title + "» lista para revisar"
+                + (notes == null ? "" : ": " + (notes.length() > 120 ? notes.substring(0, 117) + "…" : notes)),
+                "/versions/" + version.id);
         return version;
     }
 

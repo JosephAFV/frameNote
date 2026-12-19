@@ -51,4 +51,11 @@ class BusinessRulesTest {
         assertFalse(workspace.planExpired(now.plus(59, ChronoUnit.DAYS)));
         assertTrue(workspace.planExpired(now.plus(60, ChronoUnit.DAYS)));
     }
+
+    @Test
+    void approvalNeedsEveryNoteResolved() {
+        assertDoesNotThrow(() -> BusinessRules.validApproval(0));
+        RuleViolationException error = assertThrows(RuleViolationException.class, () -> BusinessRules.validApproval(3));
+        assertTrue(error.getMessage().contains("3 observaciones"));
+    }
 }

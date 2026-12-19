@@ -21,7 +21,7 @@ public class WorkspaceController {
         this.projects = projects;
     }
 
-    public record ProjectRequest(String name) {}
+    public record ProjectRequest(String name, String client, String description, java.time.LocalDate dueDate) {}
 
     @GetMapping("/workspace-access")
     public List<WorkspaceAccess> access(@AuthenticationPrincipal Jwt jwt) {
@@ -35,7 +35,14 @@ public class WorkspaceController {
 
     @PostMapping("/workspaces/{wid}/projects")
     public Project create(@PathVariable String wid, @RequestBody ProjectRequest r, @AuthenticationPrincipal Jwt jwt) {
-        return projects.create(wid, jwt.getSubject(), r.name());
+        return projects.create(wid, jwt.getSubject(),
+                new com.framenote.espacios.application.Views.ProjectDetails(r.name(), r.client(), r.description(), r.dueDate()));
+    }
+
+    /** Panel principal: todos los proyectos en los que participa la cuenta. */
+    @GetMapping("/projects")
+    public List<com.framenote.espacios.application.Views.ProjectCard> dashboard(@AuthenticationPrincipal Jwt jwt) {
+        return projects.dashboard(jwt.getSubject());
     }
 
     @GetMapping("/workspaces/{wid}/projects")

@@ -68,7 +68,7 @@ public class PlanService {
             workspace.applyPlan(Plan.FREE, null);
             workspaces.save(workspace);
             notifier.notify(workspace.ownerId, "Tu plan " + previous
-                    + " venció. El espacio volvió al plan Free; tus videos se conservan.");
+                    + " venció. El espacio volvió al plan Free; tus videos se conservan.", "/billing");
             AccountSummary owner = directory.byIds(java.util.List.of(workspace.ownerId)).get(workspace.ownerId);
             if (owner != null) notifier.email(owner.email(), "Tu plan de FrameNote venció",
                     "Hola " + owner.name() + ",\n\nEl periodo del plan " + previous + " terminó y tu espacio volvió "

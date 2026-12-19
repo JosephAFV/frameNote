@@ -17,6 +17,7 @@
     <table name="project_records"/>
     <attributes>
       <id name="id"/>
+      <basic name="description"><column length="1000"/></basic>
     </attributes>
   </entity>
   <entity class="com.framenote.espacios.domain.ProjectMember" access="FIELD">

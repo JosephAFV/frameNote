@@ -21,13 +21,13 @@ public class InternalNotificationController {
         this.mail = mail;
     }
 
-    public record NotificationRequest(List<String> recipientIds, String message) {}
+    public record NotificationRequest(List<String> recipientIds, String message, String link) {}
 
     public record EmailRequest(String to, String subject, String body) {}
 
     @PostMapping("/notifications")
     public Map<String, Integer> notify(@RequestBody NotificationRequest request) {
-        return Map.of("delivered", notifications.deliver(request.recipientIds(), request.message()));
+        return Map.of("delivered", notifications.deliver(request.recipientIds(), request.message(), request.link()));
     }
 
     @PostMapping("/emails")

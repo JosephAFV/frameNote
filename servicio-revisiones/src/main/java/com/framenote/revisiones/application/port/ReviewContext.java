@@ -12,6 +12,11 @@ public interface ReviewContext {
 
     void record(String projectId, String actorId, String action);
 
+    /** Última versión disponible de cada video del proyecto. */
+    List<LatestVersion> latestVersions(String projectId);
+
+    record LatestVersion(String videoId, String videoTitle, String versionId, int version) {}
+
     record VersionInfo(String id, String videoId, String projectId, int version, long durationMs, String status,
                        boolean latest, boolean editable, String role) {
         public boolean hasRole(String... roles) {

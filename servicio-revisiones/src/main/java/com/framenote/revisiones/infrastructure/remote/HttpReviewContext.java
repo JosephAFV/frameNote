@@ -33,5 +33,12 @@ public class HttpReviewContext implements ReviewContext {
         client.send("espacios", "/internal/projects/{id}/audit", Map.of("actorId", actorId, "action", action), projectId);
     }
 
+    @Override
+    public List<LatestVersion> latestVersions(String projectId) {
+        List<LatestVersion> versions = client.get("videos", "/internal/projects/{id}/latest-versions",
+                new org.springframework.core.ParameterizedTypeReference<List<LatestVersion>>() {}, projectId);
+        return versions == null ? List.of() : versions;
+    }
+
     record ProjectMembers(List<Member> members) {}
 }

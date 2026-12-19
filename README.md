@@ -9,13 +9,22 @@ instante exacto de cada versión, responde en hilos y da seguimiento hasta aprob
   perfil y cambio de contraseña.
 - **Sesiones seguras**: JWT de acceso de 15 minutos más un *refresh token* rotativo en una cookie HttpOnly.
   Si alguien reutiliza un token robado, se cierran todas las sesiones. Hay límite de intentos de login.
-- **Proyectos y equipo**: roles OWNER / EDITOR / REVIEWER, invitaciones por correo (con o sin cuenta),
-  revocación de acceso y flujo de estados con reapertura.
-- **Videos**: subida con barra de progreso. El servidor valida el MP4 y **lee la duración real** del archivo,
+- **Panel principal**: todos tus proyectos de cualquier espacio, con indicadores (activos, en revisión,
+  con cambios, vencidos), filtros por estado y búsqueda por nombre o cliente.
+- **Proyectos y equipo**: cliente, descripción y **fecha de entrega** (no puede quedar en el pasado; se marca
+  como vencido si pasa sin aprobarse y su cambio se avisa al equipo). Roles OWNER / EDITOR / REVIEWER,
+  invitaciones por correo (con o sin cuenta), revocación de acceso y flujo de estados con reapertura.
+- **Aprobación sin pendientes**: un proyecto en revisión **solo se aprueba si no quedan observaciones abiertas**
+  en la última versión de cada video (espacios lo consulta a revisiones antes de aceptar el cambio).
+- **Videos**: subida con barra de progreso y **notas de cambio** por versión («qué cambió»); al publicar una
+  versión se avisa al resto del equipo. El servidor valida el MP4 y **lee la duración real** del archivo,
   y la reproducción usa **streaming por rangos** con enlaces firmados temporales.
 - **Revisión**: notas con dibujo validado en el servidor, banderas en la línea de tiempo, hilos con autor,
-  estados de la nota, historial de solo lectura y auditoría.
-- **Notificaciones** internas con contador de no leídas y avisos por correo.
+  estados de la nota, historial de solo lectura, **resumen de avance** por proyecto (pendientes, en curso,
+  resueltas y porcentaje) y una actividad del proyecto legible («Ana movió el proyecto a En revisión»).
+  Atajos de teclado en la sala de revisión: espacio, ← →, `,` `.` (cuadro a cuadro), N y Esc.
+- **Notificaciones** internas con **enlace directo** a la pantalla relacionada (solo rutas internas de la app),
+  contador de no leídas y avisos por correo.
 - **Planes y pagos**: Free, Pro ($9.99) y Studio ($29.99) por periodos de 30 días con **PayPal**, o un
   simulador para la demostración. Los planes vencidos vuelven a Free automáticamente.
 
@@ -87,13 +96,16 @@ uso se prueban con dobles en memoria, sin Spring, base de datos ni red.
 mvn test
 ```
 
-Hay 27 pruebas unitarias repartidas por servicio. Cubren:
+Hay 36 pruebas unitarias repartidas por servicio. Cubren:
 
 - Reglas de dominio y planes.
 - Lector de MP4.
 - Refresh tokens y Google.
 - Cuota y planes de espacios.
-- Permisos de observaciones.
+- Permisos de observaciones y resumen de revisión.
+- Datos del proyecto, fecha de entrega y regla de aprobación.
+- Publicación de versiones: notas de cambio, avisos al equipo y devolución de la cuota si falla el disco.
+- Enlaces de notificaciones (se descartan las URLs externas).
 - Pagos idempotentes, incluida la activación diferida cuando espacios no responde.
 
 ## API principal
@@ -105,11 +117,14 @@ Hay 27 pruebas unitarias repartidas por servicio. Cubren:
 | `POST /api/auth/password/forgot` · `/reset` | Recuperar la contraseña |
 | `GET/PATCH /api/me` · `POST /api/me/password` | Perfil |
 | `GET /api/workspace-access` · `GET /api/workspaces/{id}/usage` | Espacios y cuota |
-| `POST/GET /api/workspaces/{id}/projects` | Proyectos |
+| `POST/GET /api/workspaces/{id}/projects` | Proyectos (con `client`, `description`, `dueDate`) |
+| `GET /api/projects` | Panel: todos los proyectos de la cuenta con rol, espacio y si están vencidos |
+| `PATCH /api/projects/{id}` | Editar nombre, cliente, descripción y fecha de entrega |
+| `GET /api/projects/{id}/review-summary` | Avance de la revisión por video y estado |
 | `PATCH /api/projects/{id}/status` | Cambio de estado (incluye reapertura) |
 | `GET/POST /api/projects/{id}/members` · `DELETE …/members/{accountId}` | Equipo e invitaciones |
 | `POST /api/invitations/accept` | Aceptar una invitación |
-| `POST /api/videos/{id}/upload` | Subir una versión (multipart `file`; `durationMs` opcional) |
+| `POST /api/videos/{id}/upload` | Subir una versión (multipart `file`; `changeNotes` y `durationMs` opcionales) |
 | `GET /api/versions/{id}/stream` | Enlace firmado para reproducir |
 | `POST/GET /api/versions/{id}/annotations` | Observaciones |
 | `POST/GET /api/annotations/{id}/comments` · `PATCH …/status` | Hilo y estado |

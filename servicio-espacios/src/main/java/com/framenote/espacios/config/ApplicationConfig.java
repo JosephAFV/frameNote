@@ -37,9 +37,9 @@ public class ApplicationConfig {
     @Bean
     ProjectService projectService(WorkspaceService access, WorkspaceStore spaces, ProjectStore projects,
                                   ProjectMemberStore members, MembershipStore memberships, InvitationStore invitations,
-                                  VideoCatalog videos, AuditLogStore audit, Notifier notifier,
+                                  VideoCatalog videos, ReviewStatus reviews, AuditLogStore audit, Notifier notifier,
                                   AccountDirectory directory, ApplicationSettings settings, Clock clock) {
-        return new ProjectService(access, spaces, projects, members, memberships, invitations, videos, audit,
+        return new ProjectService(access, spaces, projects, members, memberships, invitations, videos, reviews, audit,
                 notifier, directory, settings, clock);
     }
 

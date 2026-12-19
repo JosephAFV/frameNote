@@ -48,4 +48,14 @@ class NotificationServiceTest {
         mail.send("Ana@Example.com", "Asunto", "Cuerpo");
         assertEquals(List.of("ana@example.com"), sent);
     }
+
+    @Test
+    void onlyInternalLinksAreKept() {
+        service.deliver(List.of("ana"), "Nueva versión", "/versions/abc-123");
+        service.deliver(List.of("ana"), "Phishing", "javascript:alert(1)");
+        service.deliver(List.of("ana"), "Externo", "https://malo.example/x");
+        List<String> links = service.list("ana").stream().map(v -> String.valueOf(v.link())).toList();
+        assertTrue(links.contains("/versions/abc-123"));
+        assertEquals(2, links.stream().filter("null"::equals).count());
+    }
 }

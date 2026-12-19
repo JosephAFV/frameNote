@@ -6,5 +6,5 @@ import java.time.Instant;
 public final class Views {
     private Views() {}
 
-    public record NotificationView(String id, String message, boolean read, Instant createdAt) {}
+    public record NotificationView(String id, String message, String link, boolean read, Instant createdAt) {}
 }

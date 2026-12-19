@@ -56,12 +56,13 @@ public class VideoController {
     /** durationMs es opcional: el servidor lee la duración real del MP4. */
     @PostMapping(value = "/videos/{vid}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public VideoVersion upload(@PathVariable String vid, @RequestParam(required = false) Long durationMs,
+                               @RequestParam(required = false) String changeNotes,
                                @RequestParam MultipartFile file, @AuthenticationPrincipal Jwt jwt) {
         MediaContent content = new MediaContent() {
             @Override public long size() { return file.getSize(); }
             @Override public InputStream open() throws IOException { return file.getInputStream(); }
         };
-        return videos.upload(vid, jwt.getSubject(), durationMs, content);
+        return videos.upload(vid, jwt.getSubject(), durationMs, content, changeNotes);
     }
 
     @GetMapping("/versions/{id}")

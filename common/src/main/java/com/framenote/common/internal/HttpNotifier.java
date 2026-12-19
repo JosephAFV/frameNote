@@ -2,6 +2,7 @@ package com.framenote.common.internal;
 
 import com.framenote.common.tx.TransactionEvents;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -22,10 +23,18 @@ public class HttpNotifier implements Notifier {
 
     @Override
     public void notify(Collection<String> recipientIds, String message) {
+        notify(recipientIds, message, null);
+    }
+
+    @Override
+    public void notify(Collection<String> recipientIds, String message, String link) {
         List<String> recipients = recipientIds.stream().distinct().toList();
         if (recipients.isEmpty()) return;
-        transactions.afterCommit(() -> deliver("/internal/notifications",
-                Map.of("recipientIds", recipients, "message", message)));
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("recipientIds", recipients);
+        payload.put("message", message);
+        if (link != null) payload.put("link", link);
+        transactions.afterCommit(() -> deliver("/internal/notifications", payload));
     }
 
     @Override

@@ -34,9 +34,13 @@ class FeedbackServiceTest {
                 return new VersionInfo(id, "video", "proyecto", 2, 30_000, "AVAILABLE", latest, editable, role);
             }
             public List<Member> members(String projectId, String account) {
+                if (!roles.containsKey(account)) throw new ForbiddenException("Sin acceso al proyecto");
                 return roles.entrySet().stream().map(e -> new Member(e.getKey(), e.getValue())).toList();
             }
             public void record(String projectId, String actor, String action) { audit.add(action); }
+            public List<LatestVersion> latestVersions(String projectId) {
+                return List.of(new LatestVersion("video", "Corte final", "v2", 2));
+            }
         };
         AnnotationStore annotations = new AnnotationStore() {
             public Optional<Annotation> findById(String id) { return Optional.ofNullable(annotationRows.get(id)); }
@@ -92,5 +96,22 @@ class FeedbackServiceTest {
         assertThrows(RuleViolationException.class, () -> BusinessRules.validCoordinates(0.5, null));
         assertDoesNotThrow(() -> BusinessRules.validFeedbackTransition("RESOLVED", "REOPENED"));
         assertThrows(RuleViolationException.class, () -> BusinessRules.validFeedbackTransition("PENDING", "REOPENED"));
+    }
+
+    @Test
+    void summaryCountsOnlyTheLatestVersionByStatus() {
+        var a = feedback.annotate("v2", "luis", 1000, null, null, "Subir audio", null);
+        var b = feedback.annotate("v2", "luis", 2000, null, null, "Corte brusco", null);
+        feedback.annotate("v2", "luis", 3000, null, null, "Logo", null);
+        feedback.annotate("v1-vieja", "luis", 1000, null, null, "De otra versión", null);
+        feedback.changeStatus(a.id(), "ana", "RESOLVED");
+        feedback.changeStatus(b.id(), "ana", "IN_PROGRESS");
+        var summary = feedback.summary("proyecto", "ana");
+        assertEquals(1, summary.open());
+        assertEquals(1, summary.inProgress());
+        assertEquals(1, summary.resolved());
+        assertEquals(2, summary.unresolved());
+        assertEquals(33, summary.progress());
+        assertThrows(ForbiddenException.class, () -> feedback.summary("proyecto", "intruso"));
     }
 }

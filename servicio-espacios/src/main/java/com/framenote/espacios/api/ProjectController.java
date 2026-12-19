@@ -27,6 +27,12 @@ public class ProjectController {
 
     public record MemberRequest(String email, String role) {}
     public record StateRequest(String state) {}
+    public record DetailsRequest(String name, String client, String description, java.time.LocalDate dueDate) {}
+
+    @PatchMapping("/projects/{pid}")
+    public Project details(@PathVariable String pid, @RequestBody DetailsRequest r, @AuthenticationPrincipal Jwt jwt) {
+        return projects.updateDetails(pid, jwt.getSubject(), new ProjectDetails(r.name(), r.client(), r.description(), r.dueDate()));
+    }
     public record InvitationRequest(String token) {}
 
     @GetMapping("/projects/{pid}/access")

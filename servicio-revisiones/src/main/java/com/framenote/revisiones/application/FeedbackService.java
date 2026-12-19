@@ -64,7 +64,7 @@ public class FeedbackService {
                 .map(ReviewContext.Member::accountId)
                 .toList();
         notifications.notify(recipients, author + " dejó una observación en el segundo "
-                + (timestampMs / 1000) + " de la versión " + version.version());
+                + (timestampMs / 1000) + " de la versión " + version.version(), "/versions/" + versionId);
         context.record(version.projectId(), actor, "ANNOTATION_CREATED:" + annotation.id);
         return view(annotation, Map.of(actor, author));
     }
@@ -90,7 +90,8 @@ public class FeedbackService {
         comments.save(comment);
         String author = directory.name(actor);
         if (!annotation.authorId.equals(actor))
-            notifications.notify(annotation.authorId, author + " respondió tu observación: «" + preview(comment.text) + "»");
+            notifications.notify(annotation.authorId, author + " respondió tu observación: «" + preview(comment.text) + "»",
+                    "/versions/" + annotation.versionId);
         context.record(version.projectId(), actor, "COMMENT_CREATED:" + comment.id);
         return new CommentView(comment.id, annotationId, actor, author, comment.text, comment.createdAt);
     }
@@ -123,7 +124,7 @@ public class FeedbackService {
                 default -> "actualizó";
             };
             notifications.notify(annotation.authorId, who + " " + verb + " tu observación del segundo "
-                    + (annotation.timestampMs / 1000));
+                    + (annotation.timestampMs / 1000), "/versions/" + annotation.versionId);
         }
         context.record(version.projectId(), actor, "ANNOTATION_" + next + ":" + annotation.id);
         return view(annotation, directory.names(List.of(annotation.authorId)));
@@ -138,6 +139,34 @@ public class FeedbackService {
         annotation.status = "DELETED";
         annotations.save(annotation);
         context.record(version.projectId(), actor, "ANNOTATION_DELETED:" + annotationId);
+    }
+
+    /** Avance de la revisión del proyecto para quien participa en él. */
+    public ReviewSummary summary(String projectId, String actor) {
+        context.members(projectId, actor); // comprueba el acceso (403/404 si no participa)
+        return summary(projectId);
+    }
+
+    /** Avance de la revisión sin comprobar permisos: lo usa espacios para la regla de aprobación. */
+    public ReviewSummary summary(String projectId) {
+        List<VideoReview> videos = new java.util.ArrayList<>();
+        int open = 0, inProgress = 0, resolved = 0;
+        for (ReviewContext.LatestVersion latest : context.latestVersions(projectId)) {
+            int o = 0, p = 0, r = 0;
+            for (Annotation a : annotations.findByVersionIdOrderByTimestampMsAsc(latest.versionId())) {
+                switch (a.status) {
+                    case "PENDING", "REOPENED" -> o++;
+                    case "IN_PROGRESS" -> p++;
+                    case "RESOLVED" -> r++;
+                    default -> { }
+                }
+            }
+            videos.add(new VideoReview(latest.videoId(), latest.videoTitle(), latest.versionId(), latest.version(), o, p, r));
+            open += o;
+            inProgress += p;
+            resolved += r;
+        }
+        return ReviewSummary.of(open, inProgress, resolved, videos);
     }
 
     private Annotation annotation(String id) {

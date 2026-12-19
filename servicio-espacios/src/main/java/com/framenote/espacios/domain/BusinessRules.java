@@ -39,6 +39,14 @@ public final class BusinessRules {
 
 
 
+    /** Solo se aprueba cuando no quedan observaciones abiertas en la última versión de cada video. */
+    public static void validApproval(int unresolvedNotes) {
+        if (unresolvedNotes > 0)
+            throw new RuleViolationException("No se puede aprobar: queda" + (unresolvedNotes == 1 ? "" : "n") + " "
+                    + unresolvedNotes + (unresolvedNotes == 1 ? " observación" : " observaciones")
+                    + " sin resolver en la última versión. Resuélvelas o solicita cambios.");
+    }
+
     public static boolean isEditable(String state) {
         return !"APPROVED".equals(state) && !"ARCHIVED".equals(state);
     }
