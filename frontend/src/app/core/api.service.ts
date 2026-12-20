@@ -31,6 +31,9 @@ export class ApiService {
   register(body: { name: string; email: string; password: string; invitation?: string | null }) {
     return firstValueFrom(this.http.post<any>('/api/auth/register', body));
   }
+  loginWithGoogle(body: { credential: string; invitation?: string | null }) {
+    return firstValueFrom(this.http.post<any>('/api/auth/google', body));
+  }
   forgotPassword(email: string) {
     return firstValueFrom(this.http.post<{ message: string }>('/api/auth/password/forgot', { email }));
   }
