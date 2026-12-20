@@ -25,3 +25,5 @@ __pycache__/
 .venv/
 *.db
 *.sqlite3
+frontend/dist/
+frontend/.angular/

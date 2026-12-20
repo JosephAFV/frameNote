@@ -131,7 +131,8 @@ def create_assistant_app(
         projects = await client.get_dashboard(account_id)
         summaries: Dict[str, Dict[str, Any]] = {}
         for p in projects[:15]:
-            pid = p.get("id")
+            inner = p.get("project") if isinstance(p.get("project"), dict) else p
+            pid = inner.get("id")
             if pid:
                 summaries[pid] = await client.get_review_summary(pid)
 

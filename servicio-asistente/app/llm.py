@@ -105,16 +105,18 @@ def score_projects_for_recommendation(
 ) -> List[Dict[str, Any]]:
     """Prioriza qué proyectos y videos debe atender o revisar primero el usuario."""
     ranked: List[Dict[str, Any]] = []
-    for p in projects:
-        status = p.get("status") or "DRAFT"
+    for card in projects:
+        # Soporta tanto ProjectCard anidado {"project": {...}, "role": ..., "overdue": ...} como objeto plano
+        inner = card.get("project") if isinstance(card.get("project"), dict) else card
+        status = inner.get("status") or "DRAFT"
         if status in ("APPROVED", "ARCHIVED"):
             continue
-        pid = p.get("id")
+        pid = inner.get("id")
         summary = summaries_by_project.get(pid, {})
         open_count = int(summary.get("open", 0))
         in_progress = int(summary.get("inProgress", 0))
-        overdue = bool(p.get("overdue"))
-        due_date = p.get("dueDate")
+        overdue = bool(card.get("overdue", inner.get("overdue", False)))
+        due_date = inner.get("dueDate")
         videos = summary.get("videos") or []
 
         score = 20
@@ -146,10 +148,10 @@ def score_projects_for_recommendation(
         ranked.append(
             {
                 "projectId": pid,
-                "projectName": p.get("name"),
-                "client": p.get("client"),
+                "projectName": inner.get("name"),
+                "client": inner.get("client"),
                 "status": status,
-                "role": p.get("role"),
+                "role": card.get("role", inner.get("role")),
                 "dueDate": due_date,
                 "overdue": overdue,
                 "priorityScore": min(100, score),
