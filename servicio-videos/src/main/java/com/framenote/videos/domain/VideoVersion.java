@@ -3,7 +3,7 @@ package com.framenote.videos.domain;
 import com.framenote.common.domain.RuleViolationException;
 import java.time.Instant;
 
-/** Versión publicada de un video. Las notas de cambio cuentan a los revisores qué se corrigió. */
+/** Versión publicada de un video con sus metadatos de formato, códec, resolución y notas de cambio. */
 public class VideoVersion {
     public static final int MAX_CHANGE_NOTES = 1000;
 
@@ -16,6 +16,11 @@ public class VideoVersion {
     public String storageKey;
     public Boolean storagePurged = false;
     public String changeNotes;
+    public String originalFormat = "MP4";
+    public String mimeType = "video/mp4";
+    public String videoCodec;
+    public Integer width;
+    public Integer height;
     public Instant createdAt = Instant.now();
 
     public VideoVersion() {}

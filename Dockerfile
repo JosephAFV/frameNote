@@ -45,6 +45,9 @@ COPY --from=build /src/servicio-espacios/target/servicio-espacios.jar app.jar
 EXPOSE 8082
 
 FROM runtime AS servicio-videos
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+USER framenote
 ENV PORT=8083
 COPY --from=build /src/servicio-videos/target/servicio-videos.jar app.jar
 EXPOSE 8083

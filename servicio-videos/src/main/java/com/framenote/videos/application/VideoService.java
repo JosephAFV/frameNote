@@ -3,20 +3,21 @@ package com.framenote.videos.application;
 import com.framenote.common.domain.*;
 import com.framenote.common.internal.Notifier;
 import com.framenote.common.tx.TransactionEvents;
-import com.framenote.videos.application.Views.MediaLink;
-import com.framenote.videos.application.Views.VersionContext;
+import com.framenote.videos.application.Views.*;
 import com.framenote.videos.application.port.*;
 import com.framenote.videos.application.port.MediaInspector.MediaInfo;
+import com.framenote.videos.application.port.MediaTranscoder.StoredMedia;
 import com.framenote.videos.application.port.ProjectDirectory.ProjectContext;
 import com.framenote.videos.domain.*;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Videos, publicación de versiones y enlaces temporales de reproducción.
+ * Videos, publicación de versiones multi-formato (MP4, WEBM, MOV, MKV, AVI) y enlaces temporales de reproducción.
  * Permisos, estado del proyecto y cuota los decide el servicio de espacios ({@link ProjectDirectory}).
  */
 public class VideoService {
@@ -25,6 +26,7 @@ public class VideoService {
     private final VideoVersionStore versions;
     private final MediaStorage storage;
     private final MediaInspector inspector;
+    private final MediaTranscoder transcoder;
     private final MediaUrlSigner signer;
     private final TransactionEvents transactions;
     private final Notifier notifier;
@@ -34,16 +36,38 @@ public class VideoService {
     public VideoService(ProjectDirectory projects, VideoStore videos, VideoVersionStore versions, MediaStorage storage,
                         MediaInspector inspector, MediaUrlSigner signer, TransactionEvents transactions,
                         Notifier notifier, ApplicationSettings settings, Clock clock) {
+        this(projects, videos, versions, storage, inspector, defaultPassthroughTranscoder(storage),
+                signer, transactions, notifier, settings, clock);
+    }
+
+    public VideoService(ProjectDirectory projects, VideoStore videos, VideoVersionStore versions, MediaStorage storage,
+                        MediaInspector inspector, MediaTranscoder transcoder, MediaUrlSigner signer,
+                        TransactionEvents transactions, Notifier notifier, ApplicationSettings settings, Clock clock) {
         this.projects = projects;
         this.videos = videos;
         this.versions = versions;
         this.storage = storage;
         this.inspector = inspector;
+        this.transcoder = transcoder;
         this.signer = signer;
         this.transactions = transactions;
         this.notifier = notifier;
         this.settings = settings;
         this.clock = clock;
+    }
+
+    private static MediaTranscoder defaultPassthroughTranscoder(MediaStorage storage) {
+        return (baseId, detectedFormat, source) -> {
+            String key = baseId + detectedFormat.extension();
+            storage.save(key, source);
+            return new StoredMedia(key, detectedFormat.mimeType(), source.size(), null, null, null, null);
+        };
+    }
+
+    public List<SupportedFormatView> supportedFormats() {
+        return Arrays.stream(VideoFormat.values())
+                .map(f -> new SupportedFormatView(f.code(), f.extension(), f.mimeType(), f.browserNative(), f.description()))
+                .toList();
     }
 
     public Video create(String projectId, String user, String title) {
@@ -90,13 +114,26 @@ public class VideoService {
                 version.status, latest, project.editable(), project.role());
     }
 
+    /** Metadatos técnicos y editoriales de la versión para el asistente de recomendación IA. */
+    public VersionTechnicalMetadata technicalMetadata(String versionId, String user) {
+        VideoVersion version = activeVersion(versionId);
+        Video video = activeVideo(version.videoId);
+        projects.context(video.projectId, user);
+        return new VersionTechnicalMetadata(
+                version.id, video.id, video.projectId, video.title, version.version,
+                version.durationMs, version.sizeBytes,
+                version.originalFormat != null ? version.originalFormat : "MP4",
+                version.mimeType != null ? version.mimeType : "video/mp4",
+                version.videoCodec, version.width, version.height, version.changeNotes);
+    }
+
     /** Última versión disponible de cada video activo del proyecto (para el resumen de revisión). */
-    public List<Views.LatestVersion> latestVersions(String projectId) {
-        List<Views.LatestVersion> result = new java.util.ArrayList<>();
+    public List<LatestVersion> latestVersions(String projectId) {
+        List<LatestVersion> result = new java.util.ArrayList<>();
         for (Video video : videos.findByProjectId(projectId)) {
             if ("DELETED".equals(video.status)) continue;
             history(video.id).stream().filter(v -> "AVAILABLE".equals(v.status)).findFirst()
-                    .ifPresent(v -> result.add(new Views.LatestVersion(video.id, video.title, v.id, v.version)));
+                    .ifPresent(v -> result.add(new LatestVersion(video.id, video.title, v.id, v.version)));
         }
         return result;
     }
@@ -105,42 +142,62 @@ public class VideoService {
         return versions.existsAvailableInProject(projectId);
     }
 
-    /**
-     * Publica una versión nueva. La duración se lee del archivo en el servidor; la enviada por el navegador solo
-     * se usa si el contenedor no la declara. La cuota se reserva en el servicio de espacios antes de guardar el
-     * archivo; si algo falla después, se devuelve (compensación).
-     */
     public VideoVersion upload(String videoId, String user, Long clientDurationMs, MediaContent file) {
         return upload(videoId, user, clientDurationMs, file, null);
     }
 
-    /** @param changeNotes qué cambió respecto a la versión anterior (opcional, se muestra a los revisores) */
+    /**
+     * Publica una versión nueva validando magic bytes para MP4, WEBM, MOV, MKV y AVI.
+     * Reserva cuota antes de almacenar y aplica compensación si falla el disco o la transacción.
+     */
     public VideoVersion upload(String videoId, String user, Long clientDurationMs, MediaContent file, String changeNotes) {
         Video video = video(videoId, user);
         ProjectContext project = projects.context(video.projectId, user);
         requireEditor(project);
         String notes = VideoVersion.validChangeNotes(changeNotes);
-        if (file == null || file.size() <= 0) throw new RuleViolationException("Selecciona un archivo MP4");
+        if (file == null || file.size() <= 0) {
+            throw new RuleViolationException("Selecciona un archivo de video ("
+                    + String.join(", ", VideoFormat.supportedCodes()) + ")");
+        }
 
         MediaInfo info = inspector.inspect(file);
-        if (!info.validContainer()) throw new RuleViolationException("Solo se aceptan archivos MP4 válidos");
-        long durationMs;
-        if (info.durationMs() != null && info.durationMs() > 0) durationMs = info.durationMs();
-        else if (clientDurationMs != null && clientDurationMs > 0) durationMs = clientDurationMs;
-        else throw new RuleViolationException("No se pudo determinar la duración del video");
+        if (!info.validContainer() || info.format() == null) {
+            throw new RuleViolationException("Formato de video no soportado. Formatos admitidos: "
+                    + String.join(", ", VideoFormat.supportedCodes()));
+        }
+        VideoFormat detectedFormat = info.format();
 
-        long size = file.size();
-        projects.reserveStorage(video.projectId, user, size);
-        String key = UUID.randomUUID() + ".mp4";
-        // Si la transacción local falla, se borra el archivo y se devuelve la cuota reservada.
-        transactions.afterRollback(() -> {
-            try { storage.delete(key); } catch (IOException ignored) { }
-            projects.releaseStorage(video.projectId, size);
-        });
+        long reservedBytes = file.size();
+        projects.reserveStorage(video.projectId, user, reservedBytes);
+        String baseId = UUID.randomUUID().toString();
+
+        StoredMedia storedMedia;
         try {
-            storage.save(key, file);
+            storedMedia = transcoder.storeAndNormalize(baseId, detectedFormat, file);
         } catch (IOException error) {
-            throw new RuleViolationException("No se pudo guardar el video. Intenta de nuevo.");
+            projects.releaseStorage(video.projectId, reservedBytes);
+            throw new RuleViolationException("No se pudo guardar o procesar el video. Intenta de nuevo.");
+        }
+
+        final String storedKey = storedMedia.storageKey();
+        // Si la transacción de base de datos falla, se borra el archivo y se devuelve la cuota reservada.
+        transactions.afterRollback(() -> {
+            try { storage.delete(storedKey); } catch (IOException ignored) { }
+            projects.releaseStorage(video.projectId, reservedBytes);
+        });
+
+        Long resolvedDuration = storedMedia.probedDurationMs() != null && storedMedia.probedDurationMs() > 0
+                ? storedMedia.probedDurationMs()
+                : info.durationMs();
+        long durationMs;
+        if (resolvedDuration != null && resolvedDuration > 0) {
+            durationMs = resolvedDuration;
+        } else if (clientDurationMs != null && clientDurationMs > 0) {
+            durationMs = clientDurationMs;
+        } else {
+            try { storage.delete(storedKey); } catch (IOException ignored) { }
+            projects.releaseStorage(video.projectId, reservedBytes);
+            throw new RuleViolationException("No se pudo determinar la duración del video");
         }
 
         int number = versions.findByVideoIdOrderByVersionDesc(videoId).stream()
@@ -149,18 +206,23 @@ public class VideoService {
         version.videoId = videoId;
         version.version = number;
         version.durationMs = durationMs;
-        version.sizeBytes = size;
+        version.sizeBytes = reservedBytes;
         version.status = "AVAILABLE";
-        version.storageKey = key;
+        version.storageKey = storedKey;
         version.changeNotes = notes;
+        version.originalFormat = detectedFormat.code();
+        version.mimeType = storedMedia.mimeType();
+        version.videoCodec = storedMedia.videoCodec() != null ? storedMedia.videoCodec() : info.videoCodec();
+        version.width = storedMedia.width() != null ? storedMedia.width() : info.width();
+        version.height = storedMedia.height() != null ? storedMedia.height() : info.height();
         versions.save(version);
-        projects.record(video.projectId, user, "VERSION_UPLOADED:" + version.id + ":v" + number);
-        // Los revisores necesitan saber que hay algo nuevo que revisar.
+
+        projects.record(video.projectId, user, "VERSION_UPLOADED:" + version.id + ":v" + number + ":" + detectedFormat.code());
         List<String> team = project.members().stream()
                 .map(ProjectDirectory.MemberRole::accountId)
                 .filter(id -> !id.equals(user))
                 .toList();
-        notifier.notify(team, "Nueva versión " + number + " de «" + video.title + "» lista para revisar"
+        notifier.notify(team, "Nueva versión " + number + " (" + detectedFormat.code() + ") de «" + video.title + "» lista para revisar"
                 + (notes == null ? "" : ": " + (notes.length() > 120 ? notes.substring(0, 117) + "…" : notes)),
                 "/versions/" + version.id);
         return version;
@@ -173,20 +235,27 @@ public class VideoService {
         Instant expires = clock.instant().plus(settings.mediaLinkTtl());
         String url = "/api/media/" + version.id + "?exp=" + expires.getEpochSecond()
                 + "&sig=" + signer.signature(version.id, expires);
-        return new MediaLink(url, expires);
+        return new MediaLink(
+                url,
+                expires,
+                version.mimeType != null ? version.mimeType : "video/mp4",
+                version.originalFormat != null ? version.originalFormat : "MP4");
     }
 
     /** Devuelve la clave de almacenamiento si la firma es válida y no venció. */
     public String resolveSignedMedia(String versionId, long expiresAtEpochSeconds, String signature) {
+        return resolveSignedMediaResource(versionId, expiresAtEpochSeconds, signature).storageKey();
+    }
+
+    public ResolvedMedia resolveSignedMediaResource(String versionId, long expiresAtEpochSeconds, String signature) {
         if (expiresAtEpochSeconds < clock.instant().getEpochSecond()
                 || !signer.verify(versionId, expiresAtEpochSeconds, signature))
             throw new ForbiddenException("Enlace de video vencido o inválido");
         VideoVersion version = versions.findById(versionId).orElseThrow(NotFoundException::new);
         if (!"AVAILABLE".equals(version.status)) throw new NotFoundException();
-        return version.storageKey;
+        String mime = version.mimeType == null || version.mimeType.isBlank() ? "video/mp4" : version.mimeType;
+        return new ResolvedMedia(version.storageKey, mime);
     }
-
-    // ---- Borrado lógico: los archivos se eliminan después en segundo plano ----
 
     public void deleteVideo(String id, String actor) {
         Video video = activeVideo(id);
@@ -204,7 +273,6 @@ public class VideoService {
         projects.record(video.projectId, actor, "VERSION_DELETED:" + id);
     }
 
-    /** Lo pide el servicio de espacios al borrar un proyecto (ya comprobó que lo pide el propietario). */
     public int removeProjectContent(String projectId) {
         int count = 0;
         for (Video video : videos.findByProjectId(projectId)) {

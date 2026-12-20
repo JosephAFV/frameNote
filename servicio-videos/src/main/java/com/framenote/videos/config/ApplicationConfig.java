@@ -23,11 +23,11 @@ public class ApplicationConfig {
 
     @Bean
     VideoService videoService(ProjectDirectory projects, VideoStore videos, VideoVersionStore versions,
-                              MediaStorage storage, MediaInspector inspector, MediaUrlSigner signer,
-                              TransactionEvents transactions, Notifier notifier, VideosProperties properties,
-                              Clock clock) {
-        return new VideoService(projects, videos, versions, storage, inspector, signer, transactions, notifier,
-                new ApplicationSettings(properties.media().linkTtl()), clock);
+                              MediaStorage storage, MediaInspector inspector, MediaTranscoder transcoder,
+                              MediaUrlSigner signer, TransactionEvents transactions, Notifier notifier,
+                              VideosProperties properties, Clock clock) {
+        return new VideoService(projects, videos, versions, storage, inspector, transcoder, signer, transactions,
+                notifier, new ApplicationSettings(properties.media().linkTtl()), clock);
     }
 
     @Bean

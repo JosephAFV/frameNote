@@ -11,7 +11,12 @@
     <table name="videoversion_records"/>
     <attributes>
       <id name="id"/>
-      <basic name="changeNotes"><column length="1000"/></basic>
+      <basic name="changeNotes"><column name="change_notes" length="1000"/></basic>
+      <basic name="originalFormat"><column name="original_format" length="16"/></basic>
+      <basic name="mimeType"><column name="mime_type" length="64"/></basic>
+      <basic name="videoCodec"><column name="video_codec" length="32"/></basic>
+      <basic name="width"><column name="width"/></basic>
+      <basic name="height"><column name="height"/></basic>
     </attributes>
   </entity>
 </entity-mappings>

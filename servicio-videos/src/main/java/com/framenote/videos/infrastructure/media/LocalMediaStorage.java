@@ -42,6 +42,10 @@ public class LocalMediaStorage implements MediaStorage {
         return new FileSystemResource(resolve(key));
     }
 
+    Path pathOf(String key) {
+        return resolve(key);
+    }
+
     private Path resolve(String key) {
         Path target = root.resolve(key).normalize();
         if (!target.startsWith(root) || target.equals(root)) throw new IllegalArgumentException("Ruta de medio inválida");

@@ -114,6 +114,7 @@ gateway:
       - POST /api/auth/password/reset
       - GET /api/config
       - GET /api/media/**
+      - GET /api/videos/formats
       - GET /api/billing/plans
     session-issuing-paths:
       - POST /api/auth/register

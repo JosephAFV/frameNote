@@ -1,11 +1,14 @@
 package com.framenote.videos.api;
 
 import com.framenote.videos.application.VideoService;
+import com.framenote.videos.application.Views.LatestVersion;
 import com.framenote.videos.application.Views.VersionContext;
+import com.framenote.videos.application.Views.VersionTechnicalMetadata;
+import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
-/** API interna: la usan espacios y revisiones (requiere X-Internal-Token). */
+/** API interna: la usan espacios, revisiones y el asistente IA (requiere X-Internal-Token). */
 @RestController
 @RequestMapping("/internal")
 public class InternalVideoController {
@@ -20,8 +23,13 @@ public class InternalVideoController {
         return videos.versionContext(id, accountId);
     }
 
+    @GetMapping("/versions/{id}/metadata")
+    public VersionTechnicalMetadata metadata(@PathVariable String id, @RequestParam String accountId) {
+        return videos.technicalMetadata(id, accountId);
+    }
+
     @GetMapping("/projects/{pid}/latest-versions")
-    public java.util.List<com.framenote.videos.application.Views.LatestVersion> latest(@PathVariable String pid) {
+    public List<LatestVersion> latest(@PathVariable String pid) {
         return videos.latestVersions(pid);
     }
 

@@ -3,6 +3,8 @@ package com.framenote.videos.api;
 import com.framenote.common.security.GatewayHeaders;
 import com.framenote.videos.application.VideoService;
 import com.framenote.videos.application.Views.MediaLink;
+import com.framenote.videos.application.Views.ResolvedMedia;
+import com.framenote.videos.application.Views.SupportedFormatView;
 import com.framenote.videos.application.port.MediaContent;
 import com.framenote.videos.domain.Video;
 import com.framenote.videos.domain.VideoVersion;
@@ -32,6 +34,12 @@ public class VideoController {
 
     public record VideoRequest(String title) {}
 
+    /** Catálogo de formatos de video admitidos (MP4, WEBM, MOV, MKV, AVI). */
+    @GetMapping("/videos/formats")
+    public List<SupportedFormatView> formats() {
+        return videos.supportedFormats();
+    }
+
     @PostMapping("/projects/{pid}/videos")
     public Video create(@PathVariable String pid, @RequestBody VideoRequest r,
                         @RequestHeader(GatewayHeaders.ACCOUNT_ID) String accountId) {
@@ -56,7 +64,7 @@ public class VideoController {
         return videos.versions(vid, accountId);
     }
 
-    /** durationMs es opcional: el servidor lee la duración real del archivo de video. */
+    /** Sube una versión en cualquiera de los formatos soportados (MP4, WEBM, MOV, MKV, AVI). */
     @PostMapping(value = "/videos/{vid}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public VideoVersion upload(@PathVariable String vid, @RequestParam(required = false) Long durationMs,
                                @RequestParam(required = false) String changeNotes,
@@ -81,15 +89,15 @@ public class VideoController {
         return videos.streamLink(id, accountId);
     }
 
-    /** Público pero protegido por firma temporal. Spring atiende "Range" para que el video se reproduzca por partes. */
+    /** Público pero protegido por firma temporal. Sirve el MIME real (video/mp4, video/webm, etc.) con HTTP Range. */
     @GetMapping("/media/{versionId}")
     public ResponseEntity<Resource> media(@PathVariable String versionId, @RequestParam long exp, @RequestParam String sig) {
-        String key = videos.resolveSignedMedia(versionId, exp, sig);
+        ResolvedMedia resolved = videos.resolveSignedMediaResource(versionId, exp, sig);
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("video/mp4"))
+                .contentType(MediaType.parseMediaType(resolved.mimeType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                 .header("Accept-Ranges", "bytes")
-                .body(storage.resource(key));
+                .body(storage.resource(resolved.storageKey()));
     }
 
     @DeleteMapping("/videos/{vid}")
