@@ -6,9 +6,12 @@ reiniciar con `docker compose up -d --build`.
 
 | Servicio | Variables | Costo | Tiempo aprox. |
 |---|---|---|---|
-| Secreto JWT | `JWT_SECRET` | Gratis | 1 min |
+| Secreto JWT (API Gateway) | `JWT_SECRET` | Gratis | 1 min |
+| MongoDB Atlas (Cloud NoSQL) | `MONGODB_URI` | Gratis (Cluster M0 512 MB) | 3 min |
+| Google IMA SDK / AdSense | `ADS_IMA_VAST_TAG_URL`, `ADSENSE_CLIENT_ID`, `ADSENSE_BANNER_SLOT` | Gratis (genera ingresos en prod) | 5 min |
+| Ollama LLM Local | `OLLAMA_URL`, `OLLAMA_MODEL` | Gratis (100% local) | Automático |
 | Google (inicio de sesión) | `GOOGLE_CLIENT_ID` | Gratis | 10 min |
-| PayPal (pagos) | `PAYMENTS_PROVIDER`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_MODE` | Gratis en sandbox; comisión por venta en live | 10 min |
+| PayPal (pagos) | `PAYMENTS_PROVIDER`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_MODE` | Gratis en sandbox | 10 min |
 | Correo SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM` | Gratis (Gmail) | 5 min |
 
 > Nunca subas `.env` a GitHub (ya está en `.gitignore`). Si una clave se filtra, revócala y genera otra.
@@ -105,7 +108,29 @@ Crea una cuenta, verifica tu dominio y usa los datos SMTP que te dan (host, puer
 
 ---
 
-## 5. Producción
+## 6. MongoDB Atlas (`MONGODB_URI`)
+
+Los microservicios `servicio-notificaciones` (**Go**) y `servicio-anuncios` (**Node.js**) soportan **MongoDB Atlas** directamente mediante TLS (`mongodb+srv://`):
+
+1. Entra a <https://cloud.mongodb.com/> y crea un clúster gratuito **M0**.
+2. En **Database Access**, crea un usuario con permisos de lectura y escritura.
+3. En **Network Access**, permite tu IP actual (o `0.0.0.0/0` para pruebas desde Docker).
+4. Haz clic en **Connect → Drivers** y copia la cadena en tu `.env`:
+   ```env
+   MONGODB_URI=mongodb+srv://usuario:clave@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority&appName=FrameNote
+   ```
+5. Cada microservicio mantiene autonomía de datos usando su propia base dentro del clúster (`framenote_notificaciones` y `framenote_anuncios`).
+
+---
+
+## 7. Monetización Real: Google IMA SDK y Google AdSense
+
+- **En local / demostración:** No necesitas configurar nada. `servicio-anuncios` entrega automáticamente la etiqueta **VAST 3.0 oficial de prueba de Google IMA SDK** para anuncios *pre-roll* en el reproductor de video (con respaldo VAST interno si hay AdBlocker).
+- **En producción (para generar ingresos reales):** Crea tu inventario de video en **Google Ad Manager** y coloca tu VAST Tag en `ADS_IMA_VAST_TAG_URL=`, además de tu `ADSENSE_CLIENT_ID=ca-pub-XXXX` para banners web.
+
+---
+
+## 8. Producción
 
 ```
 SPRING_PROFILES_ACTIVE=prod

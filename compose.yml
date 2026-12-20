@@ -1,31 +1,41 @@
-# FrameNote en microservicios. Configura los valores en un archivo .env (copia .env.example).
+# FrameNote — Arquitectura Políglota de Microservicios
 #
-#   navegador → frontend (Nginx) → api-gateway → servicio-* → PostgreSQL (una base por servicio)
-#
-# Solo el frontend y el gateway publican puertos (en 127.0.0.1). Los servicios se comunican por la red interna.
+#   navegador → frontend (Angular 19 + Nginx) → api-gateway (Spring Cloud Gateway + Seguridad JWT única)
+#       ├── servicio-identidad      (Java 21 / Spring Boot)  → PostgreSQL (identidad)
+#       ├── servicio-espacios       (Java 21 / Spring Boot)  → PostgreSQL (espacios)
+#       ├── servicio-videos         (Java 21 + FFmpeg)       → PostgreSQL (videos) + Volumen media/
+#       ├── servicio-revisiones     (Java 21 / Spring Boot)  → PostgreSQL (revisiones)
+#       ├── servicio-pagos          (Java 21 / Spring Boot)  → PostgreSQL (pagos)
+#       ├── servicio-notificaciones (Go 1.23)                → MongoDB Atlas / MongoDB (framenote_notificaciones)
+#       ├── servicio-anuncios       (Node.js 22 / Express)   → MongoDB Atlas (framenote_anuncios) + Redis + Google IMA SDK
+#       └── servicio-asistente      (Python 3.12 / FastAPI)  → SQLite + Ollama (LLM local qwen2.5:1.5b)
 
-x-service: &service
+x-java-service: &java-service
   restart: unless-stopped
   networks: [framenote-network]
   depends_on:
     db-setup:
       condition: service_completed_successfully
 
-x-common-env: &common-env
+x-internal-env: &internal-env
   SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
   DB_USERNAME: ${DB_USERNAME:-framenote}
   DB_PASSWORD: ${DB_PASSWORD:-framenote_dev}
   INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-only-internal-token-0123456789}
   APP_URL: ${APP_URL:-http://localhost:3000}
-  SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+  SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
   IDENTIDAD_URL: http://servicio-identidad:8081
   ESPACIOS_URL: http://servicio-espacios:8082
   VIDEOS_URL: http://servicio-videos:8083
   REVISIONES_URL: http://servicio-revisiones:8084
   PAGOS_URL: http://servicio-pagos:8085
   NOTIFICACIONES_URL: http://servicio-notificaciones:8086
+  ANUNCIOS_URL: http://servicio-anuncios:8087
+  ASISTENTE_URL: http://servicio-asistente:8088
 
 services:
+  # ==================== MOTORES DE PERSISTENCIA E IA ====================
+
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -41,7 +51,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # Crea las bases de cada servicio y, la primera vez, copia los datos de la base del monolito.
   db-setup:
     image: postgres:16-alpine
     networks: [framenote-network]
@@ -55,11 +64,45 @@ services:
     entrypoint: ["sh", "/db-setup.sh"]
     restart: "no"
 
-  servicio-identidad:
-    <<: *service
-    build: { context: ., target: servicio-identidad }
+  # Instancia local de respaldo cuando MONGODB_URI no apunta a MongoDB Atlas (mongodb+srv://...)
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    networks: [framenote-network]
+    volumes: ["mongodata:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [framenote-network]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    networks: [framenote-network]
+    volumes: ["ollamadata:/root/.ollama"]
     environment:
-      <<: *common-env
+      OLLAMA_KEEP_ALIVE: 10m
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 4 && ollama pull ${OLLAMA_MODEL:-qwen2.5:1.5b} || true; wait"]
+
+  # ==================== MICROSERVICIOS ====================
+
+  servicio-identidad:
+    <<: *java-service
+    build: { context: ., dockerfile: servicio-identidad/Dockerfile }
+    environment:
+      <<: *internal-env
       DB_URL: jdbc:postgresql://postgres:5432/identidad
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -67,33 +110,33 @@ services:
       PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
 
   servicio-espacios:
-    <<: *service
-    build: { context: ., target: servicio-espacios }
+    <<: *java-service
+    build: { context: ., dockerfile: servicio-espacios/Dockerfile }
     environment:
-      <<: *common-env
+      <<: *internal-env
       DB_URL: jdbc:postgresql://postgres:5432/espacios
 
   servicio-videos:
-    <<: *service
-    build: { context: ., target: servicio-videos }
+    <<: *java-service
+    build: { context: ., dockerfile: servicio-videos/Dockerfile }
     environment:
-      <<: *common-env
+      <<: *internal-env
       DB_URL: jdbc:postgresql://postgres:5432/videos
       MEDIA_DIR: /media
     volumes: ["${MEDIA_HOST_DIR:-./media}:/media"]
 
   servicio-revisiones:
-    <<: *service
-    build: { context: ., target: servicio-revisiones }
+    <<: *java-service
+    build: { context: ., dockerfile: servicio-revisiones/Dockerfile }
     environment:
-      <<: *common-env
+      <<: *internal-env
       DB_URL: jdbc:postgresql://postgres:5432/revisiones
 
   servicio-pagos:
-    <<: *service
-    build: { context: ., target: servicio-pagos }
+    <<: *java-service
+    build: { context: ., dockerfile: servicio-pagos/Dockerfile }
     environment:
-      <<: *common-env
+      <<: *internal-env
       DB_URL: jdbc:postgresql://postgres:5432/pagos
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
@@ -101,19 +144,64 @@ services:
       PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
 
   servicio-notificaciones:
-    <<: *service
-    build: { context: ., target: servicio-notificaciones }
+    build: ./servicio-notificaciones
+    restart: unless-stopped
+    networks: [framenote-network]
+    depends_on:
+      mongo:
+        condition: service_healthy
     environment:
-      <<: *common-env
-      DB_URL: jdbc:postgresql://postgres:5432/notificaciones
+      PORT: 8086
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB_NOTIFICACIONES: ${MONGODB_DB_NOTIFICACIONES:-framenote_notificaciones}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-only-internal-token-0123456789}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-FrameNote <no-reply@framenote.local>}
 
+  servicio-anuncios:
+    build: ./servicio-anuncios
+    restart: unless-stopped
+    networks: [framenote-network]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      PORT: 8087
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB_ANUNCIOS: ${MONGODB_DB_ANUNCIOS:-framenote_anuncios}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      ESPACIOS_URL: http://servicio-espacios:8082
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-only-internal-token-0123456789}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      ADS_IMA_VAST_TAG_URL: ${ADS_IMA_VAST_TAG_URL:-}
+      ADSENSE_CLIENT_ID: ${ADSENSE_CLIENT_ID:-}
+      ADSENSE_BANNER_SLOT: ${ADSENSE_BANNER_SLOT:-}
+      ADS_PREROLL_COOLDOWN_SEC: ${ADS_PREROLL_COOLDOWN_SEC:-90}
+
+  servicio-asistente:
+    build: ./servicio-asistente
+    restart: unless-stopped
+    networks: [framenote-network]
+    volumes: ["assistantdata:/data"]
+    environment:
+      PORT: 8088
+      ASSISTANT_SQLITE_PATH: /data/assistant.db
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      ESPACIOS_URL: http://servicio-espacios:8082
+      VIDEOS_URL: http://servicio-videos:8083
+      REVISIONES_URL: http://servicio-revisiones:8084
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-only-internal-token-0123456789}
+
+  # ==================== API GATEWAY Y FRONTEND ANGULAR ====================
+
   api-gateway:
-    build: { context: ., target: api-gateway }
+    build: { context: ., dockerfile: api-gateway/Dockerfile }
     restart: unless-stopped
     networks: [framenote-network]
     ports: ["127.0.0.1:${BACKEND_PORT:-8080}:8080"]
@@ -122,13 +210,15 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-${APP_URL:-http://localhost:3000}}
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdefghijklmnopqrstuvwxyz}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
-      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
       IDENTIDAD_URL: http://servicio-identidad:8081
       ESPACIOS_URL: http://servicio-espacios:8082
       VIDEOS_URL: http://servicio-videos:8083
       REVISIONES_URL: http://servicio-revisiones:8084
       PAGOS_URL: http://servicio-pagos:8085
       NOTIFICACIONES_URL: http://servicio-notificaciones:8086
+      ANUNCIOS_URL: http://servicio-anuncios:8087
+      ASISTENTE_URL: http://servicio-asistente:8088
     depends_on:
       servicio-identidad: { condition: service_healthy }
       servicio-espacios: { condition: service_healthy }
@@ -136,6 +226,8 @@ services:
       servicio-revisiones: { condition: service_healthy }
       servicio-pagos: { condition: service_healthy }
       servicio-notificaciones: { condition: service_healthy }
+      servicio-anuncios: { condition: service_healthy }
+      servicio-asistente: { condition: service_healthy }
 
   frontend:
     build: ./frontend
@@ -151,3 +243,6 @@ networks:
 
 volumes:
   pgdata:
+  mongodata:
+  ollamadata:
+  assistantdata:
