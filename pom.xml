@@ -23,7 +23,6 @@
     <module>servicio-videos</module>
     <module>servicio-revisiones</module>
     <module>servicio-pagos</module>
-    <module>servicio-notificaciones</module>
   </modules>
 
   <properties>

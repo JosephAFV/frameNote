@@ -13,7 +13,6 @@ COPY servicio-espacios servicio-espacios
 COPY servicio-videos servicio-videos
 COPY servicio-revisiones servicio-revisiones
 COPY servicio-pagos servicio-pagos
-COPY servicio-notificaciones servicio-notificaciones
 RUN --mount=type=cache,target=/root/.m2 mvn -q -B package -DskipTests
 
 # --- Base de ejecución común ---
@@ -61,8 +60,3 @@ FROM runtime AS servicio-pagos
 ENV PORT=8085
 COPY --from=build /src/servicio-pagos/target/servicio-pagos.jar app.jar
 EXPOSE 8085
-
-FROM runtime AS servicio-notificaciones
-ENV PORT=8086
-COPY --from=build /src/servicio-notificaciones/target/servicio-notificaciones.jar app.jar
-EXPOSE 8086

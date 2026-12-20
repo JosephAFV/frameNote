@@ -44,5 +44,4 @@ migrate espacios workspace_records membership_records project_records projectmem
 migrate videos video_records videoversion_records
 migrate revisiones annotation_records comment_records
 migrate pagos payment_records
-migrate notificaciones notification_records
-echo "Bases de datos listas"
+echo "Bases de datos PostgreSQL listas"
