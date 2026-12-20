@@ -79,4 +79,20 @@ public class InternalController {
     public PlanState extendPlan(@PathVariable String wid, @RequestBody PlanChange r) {
         return plans.extend(wid, r.plan(), r.paymentId());
     }
+
+    /** Consulta interna usada por servicio-anuncios para ocultar publicidad en planes PRO y STUDIO. */
+    @GetMapping("/accounts/{accountId}/plan")
+    public Map<String, Object> accountPlan(
+            @PathVariable String accountId,
+            @RequestParam(required = false) String workspaceId,
+            @RequestParam(required = false) String projectId) {
+        var plan = workspaces.effectivePlan(accountId, workspaceId, projectId);
+        return Map.of("plan", plan.name(), "adsFree", plan != com.framenote.common.domain.Plan.FREE);
+    }
+
+    /** Consulta interna usada por servicio-asistente para priorizar y recomendar proyectos/videos a revisar. */
+    @GetMapping("/accounts/{accountId}/dashboard")
+    public java.util.List<ProjectCard> accountDashboard(@PathVariable String accountId) {
+        return projects.dashboard(accountId);
+    }
 }

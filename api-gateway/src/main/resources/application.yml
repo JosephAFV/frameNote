@@ -54,12 +54,18 @@ spring:
           order: 5
           predicates:
             - Path=/api/auth/**,/api/me,/api/me/**,/api/config
-        # ---------- Notificaciones ----------
+        # ---------- Notificaciones (Go + MongoDB Atlas) ----------
         - id: servicio-notificaciones
           uri: ${NOTIFICACIONES_URL:http://localhost:8086}
           order: 6
           predicates:
             - Path=/api/notifications,/api/notifications/**
+        # ---------- Anuncios / Monetización (Node.js + MongoDB Atlas + Redis + Google IMA) ----------
+        - id: servicio-anuncios
+          uri: ${ANUNCIOS_URL:http://localhost:8087}
+          order: 7
+          predicates:
+            - Path=/api/ads,/api/ads/**
 
         # ---------- Documentación OpenAPI de cada servicio ----------
         - id: docs-identidad
@@ -85,6 +91,10 @@ spring:
         - id: docs-notificaciones
           uri: ${NOTIFICACIONES_URL:http://localhost:8086}
           predicates: [Path=/docs/notificaciones/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+        - id: docs-anuncios
+          uri: ${ANUNCIOS_URL:http://localhost:8087}
+          predicates: [Path=/docs/anuncios/v3/api-docs]
           filters: [SetPath=/v3/api-docs]
 
 management:
@@ -116,6 +126,7 @@ gateway:
       - GET /api/media/**
       - GET /api/videos/formats
       - GET /api/billing/plans
+      - GET /api/ads/vast.xml
     session-issuing-paths:
       - POST /api/auth/register
       - POST /api/auth/login
@@ -146,3 +157,5 @@ springdoc:
         url: /docs/pagos/v3/api-docs
       - name: Servicio Notificaciones
         url: /docs/notificaciones/v3/api-docs
+      - name: Servicio Anuncios
+        url: /docs/anuncios/v3/api-docs

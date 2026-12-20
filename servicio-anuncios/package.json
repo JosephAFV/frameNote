@@ -1,0 +1,15 @@
+{
+  "name": "framenote-servicio-anuncios",
+  "version": "2.0.0",
+  "description": "Microservicio Ad Server en Node.js con MongoDB Atlas, Redis, Google IMA SDK (VAST 3.0) y Google AdSense",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/ads.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "mongodb": "^6.13.0",
+    "redis": "^4.7.0"
+  }
+}

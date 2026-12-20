@@ -147,4 +147,24 @@ public class WorkspaceService {
         Workspace workspace = owner(workspaceId, user);
         return new OwnerWorkspace(workspace.id, workspace.name, workspace.ownerId, usageOf(workspace));
     }
+
+    /** Determina el plan vigente del espacio/proyecto para decidir monetización por anuncios. */
+    public Plan effectivePlan(String accountId, String workspaceId, String projectId) {
+        if (projectId != null && !projectId.isBlank()) {
+            Project p = project(projectId, accountId);
+            Workspace ws = workspaces.findById(p.workspaceId).orElseThrow(NotFoundException::new);
+            return ws.currentPlan();
+        }
+        if (workspaceId != null && !workspaceId.isBlank()) {
+            return workspace(workspaceId, accountId).currentPlan();
+        }
+        Plan best = Plan.FREE;
+        for (Membership m : memberships.findByAccountId(accountId)) {
+            Plan candidate = workspaces.findById(m.workspaceId).map(Workspace::currentPlan).orElse(Plan.FREE);
+            if (candidate.ordinal() > best.ordinal()) {
+                best = candidate;
+            }
+        }
+        return best;
+    }
 }
