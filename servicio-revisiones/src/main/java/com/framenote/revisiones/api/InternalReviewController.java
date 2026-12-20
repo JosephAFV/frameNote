@@ -18,4 +18,11 @@ public class InternalReviewController {
     public ReviewSummary summary(@PathVariable String pid) {
         return feedback.summary(pid);
     }
+
+    /** Consulta interna usada por servicio-asistente (Python + Ollama) para sintetizar mejoras del video. */
+    @GetMapping("/versions/{vid}/annotations")
+    public java.util.List<com.framenote.revisiones.application.Views.AnnotationView> versionAnnotations(
+            @PathVariable String vid, @RequestParam String accountId) {
+        return feedback.list(vid, accountId);
+    }
 }

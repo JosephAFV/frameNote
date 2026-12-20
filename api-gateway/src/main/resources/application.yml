@@ -66,6 +66,12 @@ spring:
           order: 7
           predicates:
             - Path=/api/ads,/api/ads/**
+        # ---------- Asistente IA / Recomendaciones (Python + FastAPI + SQLite + Ollama) ----------
+        - id: servicio-asistente
+          uri: ${ASISTENTE_URL:http://localhost:8088}
+          order: 8
+          predicates:
+            - Path=/api/assistant,/api/assistant/**
 
         # ---------- Documentación OpenAPI de cada servicio ----------
         - id: docs-identidad
@@ -95,6 +101,10 @@ spring:
         - id: docs-anuncios
           uri: ${ANUNCIOS_URL:http://localhost:8087}
           predicates: [Path=/docs/anuncios/v3/api-docs]
+          filters: [SetPath=/v3/api-docs]
+        - id: docs-asistente
+          uri: ${ASISTENTE_URL:http://localhost:8088}
+          predicates: [Path=/docs/asistente/v3/api-docs]
           filters: [SetPath=/v3/api-docs]
 
 management:
@@ -159,3 +169,5 @@ springdoc:
         url: /docs/notificaciones/v3/api-docs
       - name: Servicio Anuncios
         url: /docs/anuncios/v3/api-docs
+      - name: Servicio Asistente IA
+        url: /docs/asistente/v3/api-docs

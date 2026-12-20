@@ -19,3 +19,9 @@ node_modules/
 *.bak
 .DS_Store
 Thumbs.db
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.db
+*.sqlite3
