@@ -12,7 +12,6 @@ import { NotificationItem } from '../core/models';
   template: `
     <div class="page-header">
       <div>
-        <div class="eyebrow">Go 1.23 · MongoDB Atlas</div>
         <h1>Centro de Notificaciones</h1>
         <p>Avisos en tiempo real de nuevas versiones de video, observaciones y cambios de proyecto.</p>
       </div>

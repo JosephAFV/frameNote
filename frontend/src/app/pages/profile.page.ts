@@ -36,7 +36,7 @@ import { ToastService } from '../core/toast.service';
               <div class="field"><label>Contraseña actual</label><input class="input" type="password" name="cp" [(ngModel)]="currentPassword" required></div>
             }
             <div class="field"><label>Nueva contraseña</label><input class="input" type="password" name="np" [(ngModel)]="newPassword" required minlength="8"></div>
-            <button class="btn primary" type="submit">Actualizar contraseña y rotar JWT</button>
+            <button class="btn primary" type="submit">Actualizar contraseña</button>
           </form>
         </div>
       </div>

@@ -12,7 +12,6 @@ import { ToastService } from '../core/toast.service';
   template: `
     <div class="page-header">
       <div>
-        <div class="eyebrow">Node.js · Express · MongoDB Atlas · Redis · Google IMA SDK (VAST 3.0)</div>
         <h1>Consola de Monetización y Servidor de Anuncios</h1>
         <p>Métricas de ingresos publicitarios en tiempo real para cuentas Free (usuarios Pro y Studio están libres de anuncios).</p>
       </div>
@@ -51,7 +50,7 @@ import { ToastService } from '../core/toast.service';
             <div class="field"><label>Texto botón CTA</label><input class="input" name="cta" [(ngModel)]="ctaText"></div>
             <div class="field"><label>URL destino *</label><input class="input" name="url" [(ngModel)]="targetUrl" required></div>
           </div>
-          <button class="btn primary" type="submit">Publicar campaña en MongoDB Atlas</button>
+          <button class="btn primary" type="submit">Publicar campaña</button>
         </form>
       </div>
 
