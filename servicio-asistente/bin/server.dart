@@ -154,6 +154,7 @@ Future<void> main() async {
     final versionId = body['versionId']?.toString();
     final projectId = body['projectId']?.toString();
     final parts = <String>[];
+    var notes = '';
 
     if (versionId != null && versionId.isNotEmpty) {
       final meta = await _getInternal(
@@ -167,6 +168,11 @@ Future<void> main() async {
           .whereType<Map<String, dynamic>>()
           .where((a) => const ['PENDING', 'REOPENED', 'IN_PROGRESS'].contains(a['status']))
           .length;
+            notes = anns
+          .whereType<Map<String, dynamic>>()
+          .take(12)
+          .map((a) => '- [${formatTimestamp(a['timestampMs'])}] (${a['status']}): ${a['text'] ?? 'Marca gráfica en video'}')
+          .join('\n');
       if (meta is Map<String, dynamic>) {
         parts.add(
           'Video «${meta['videoTitle']}» v${meta['version']} (${meta['originalFormat']}), $openCnt observaciones abiertas de ${anns.length} totales',
@@ -180,7 +186,7 @@ Future<void> main() async {
     }
 
     final contextStr = parts.join('; ');
-    final (usedEngine, answer) = await engine.chatReply(question, contextStr);
+    final (usedEngine, answer) = await engine.chatReply(question, contextStr, notes: notes);
     store.save(acc, 'CHAT', versionId ?? projectId ?? 'dashboard', usedEngine, {
       'question': question,
       'answer': answer,

@@ -28,3 +28,13 @@ test('validProjectTransition exige versión disponible para enviar a revisión',
   assert.throws(() => validProjectTransition('EDITING', 'IN_REVIEW', 'EDITOR', false));
   assert.throws(() => validProjectTransition('IN_REVIEW', 'APPROVED', 'EDITOR', true));
 });
+
+test('acceptInvitation rechaza a una cuenta con otro correo', async () => {
+  const { EspaciosService } = require('../dist/application/espacios.service');
+  const queries = [];
+  const invitation = { id: 'i1', project_id: 'p1', email: 'ana@x.com', role: 'EDITOR', expires_at: new Date(Date.now() + 60000) };
+  const db = { pool: { query: async (sql) => { queries.push(sql); return { rows: [invitation] }; } } };
+  const service = new EspaciosService(db, { accountByEmail: async () => ({ id: 'ana' }) });
+  await assert.rejects(service.acceptInvitation('token', 'otra-cuenta'), (err) => err.getStatus() === 403);
+  assert.ok(queries.every((sql) => sql.startsWith('SELECT')));
+});
