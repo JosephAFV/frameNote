@@ -10,7 +10,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY tests ./tests
-RUN python -m unittest discover -s tests -v && chown -R framenote:framenote /app
+RUN python -m unittest discover -s tests -v && chown -R framenote:framenote /data /app && chmod 777 /data
 USER framenote
 ENV PORT=8088
 ENV ASSISTANT_SQLITE_PATH=/data/assistant.db

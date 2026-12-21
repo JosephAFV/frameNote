@@ -12,8 +12,19 @@ class AssistantHistoryStore:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
         if db_path != ":memory:":
-            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._persistent_conn = sqlite3.connect(":memory:", check_same_thread=False) if db_path == ":memory:" else None
+            try:
+                Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+                self._persistent_conn = None
+                self._init_schema()
+                # Verifica permiso de escritura real (algunos volúmenes Docker montan /data como root)
+                test_conn = sqlite3.connect(self.db_path)
+                test_conn.execute("PRAGMA user_version = 1")
+                test_conn.close()
+                return
+            except sqlite3.OperationalError:
+                self.db_path = "/tmp/assistant.db"
+                Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._persistent_conn = sqlite3.connect(":memory:", check_same_thread=False) if self.db_path == ":memory:" else None
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
