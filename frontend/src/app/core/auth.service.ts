@@ -7,6 +7,7 @@ export class AuthService {
   readonly token = signal<string | null>(sessionStorage.getItem('fn_jwt'));
   readonly profile = signal<Profile | null>(null);
   readonly unreadCount = signal<number>(0);
+  readonly isPlatformAdmin = signal<boolean>(false);
   readonly publicConfig = signal<{ googleClientId: string; paymentsProvider: string; paypalMode: string }>({
     googleClientId: '',
     paymentsProvider: 'simulated',
@@ -25,6 +26,7 @@ export class AuthService {
       sessionStorage.removeItem('fn_jwt');
       this.profile.set(null);
       this.unreadCount.set(0);
+      this.isPlatformAdmin.set(false);
     }
   }
 
@@ -77,14 +79,21 @@ export class AuthService {
     const jwt = this.token();
     if (!jwt) return;
     try {
-      const [meRes, unreadRes] = await Promise.all([
+      const [meRes, unreadRes, adminRes] = await Promise.all([
         fetch('/api/me', { headers: { Authorization: `Bearer ${jwt}` }, credentials: 'same-origin' }),
-        fetch('/api/notifications/unread-count', { headers: { Authorization: `Bearer ${jwt}` }, credentials: 'same-origin' })
+        fetch('/api/notifications/unread-count', { headers: { Authorization: `Bearer ${jwt}` }, credentials: 'same-origin' }),
+        fetch('/api/ads/admin/status', { headers: { Authorization: `Bearer ${jwt}` }, credentials: 'same-origin' }).catch(() => null)
       ]);
       if (meRes.ok) this.profile.set(await meRes.json());
       if (unreadRes.ok) {
         const body = await unreadRes.json();
         this.unreadCount.set(body.count ?? 0);
+      }
+      if (adminRes && adminRes.ok) {
+        const body = await adminRes.json();
+        this.isPlatformAdmin.set(!!body.isAdmin);
+      } else {
+        this.isPlatformAdmin.set(false);
       }
     } catch {
       // silencioso en polling

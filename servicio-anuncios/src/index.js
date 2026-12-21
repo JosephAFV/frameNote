@@ -173,7 +173,13 @@ async function start() {
       imaVastTagUrl: process.env.ADS_IMA_VAST_TAG_URL || '',
       adsenseClientId: process.env.ADSENSE_CLIENT_ID || '',
       adsenseBannerSlot: process.env.ADSENSE_BANNER_SLOT || '',
-      prerollCooldownSeconds: Number(process.env.ADS_PREROLL_COOLDOWN_SEC || 90)
+      prerollCooldownSeconds: Number(process.env.ADS_PREROLL_COOLDOWN_SEC || 90),
+      adminEmails: new Set(
+        (process.env.ADMIN_EMAILS || '')
+          .split(',')
+          .map(e => e.trim().toLowerCase())
+          .filter(Boolean)
+      )
     }
   });
 

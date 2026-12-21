@@ -21,3 +21,12 @@ export const authGuard: CanActivateFn = async (_route, state) => {
   }
   return router.createUrlTree(['/login']);
 };
+
+export const adminGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.profile()) {
+    await auth.refreshProfileAndUnread();
+  }
+  return auth.isPlatformAdmin() ? true : router.createUrlTree(['/']);
+};

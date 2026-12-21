@@ -32,10 +32,12 @@ import { ToastService } from './core/toast.service';
                 <span class="badge danger">{{ auth.unreadCount() }}</span>
               }
             </a>
-            <a class="nav-link" routerLink="/ads" routerLinkActive="active">
-              <span>Monetización Ads</span>
-              <span class="badge info">IMA</span>
-            </a>
+            @if (auth.isPlatformAdmin()) {
+              <a class="nav-link" routerLink="/ads" routerLinkActive="active">
+                <span>Admin · Ads</span>
+                <span class="badge info">IMA</span>
+              </a>
+            }
             <a class="nav-link" routerLink="/billing" routerLinkActive="active">
               <span>Planes y Pagos</span>
             </a>

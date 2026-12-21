@@ -160,24 +160,28 @@ function createApp({ store, frequencyLimiter, planResolver, config }) {
     res.json({ recorded: true, estimatedRevenueUsd: revenueUsd });
   });
 
-  // Analítica de monetización desde MongoDB Atlas
-  app.get('/api/ads/metrics', async (req, res) => {
+  // Verificación de rol administrador de plataforma (usado por Angular para mostrar/ocultar la consola de anuncios)
+  app.get('/api/ads/admin/status', (req, res) => {
     const accountId = requireGatewayAccount(req, res);
     if (!accountId) return;
+    res.json({ isAdmin: isPlatformAdmin(req, config) });
+  });
 
+  // Analítica de monetización desde MongoDB Atlas (EXCLUSIVO administrador de la plataforma)
+  app.get('/api/ads/metrics', async (req, res) => {
+    if (!requirePlatformAdmin(req, res, config)) return;
     const metrics = await store.getMetrics();
     res.json(metrics);
   });
 
-  // Catálogo y creación de campañas
+  // Catálogo y creación de campañas (EXCLUSIVO administrador de la plataforma)
   app.get('/api/ads/campaigns', async (req, res) => {
-    const accountId = requireGatewayAccount(req, res);
-    if (!accountId) return;
+    if (!requirePlatformAdmin(req, res, config)) return;
     res.json(await store.listCampaigns());
   });
 
   app.post('/api/ads/campaigns', async (req, res) => {
-    const accountId = requireGatewayAccount(req, res);
+    const accountId = requirePlatformAdmin(req, res, config);
     if (!accountId) return;
 
     const { sponsor, title, headline, ctaText, targetUrl, placement } = req.body || {};
@@ -205,6 +209,26 @@ function createApp({ store, frequencyLimiter, planResolver, config }) {
   });
 
   return app;
+}
+
+function isPlatformAdmin(req, config) {
+  const email = (req.header('X-Account-Email') || '').trim().toLowerCase();
+  const allowed = config?.adminEmails;
+  if (!email || !allowed || allowed.size === 0) return false;
+  return allowed.has(email);
+}
+
+function requirePlatformAdmin(req, res, config) {
+  const accountId = requireGatewayAccount(req, res);
+  if (!accountId) return null;
+  if (!isPlatformAdmin(req, config)) {
+    res.status(403).json({
+      error: 'Solo el administrador de la plataforma puede gestionar campañas y métricas publicitarias',
+      code: 'FORBIDDEN'
+    });
+    return null;
+  }
+  return accountId;
 }
 
 function requireGatewayAccount(req, res) {

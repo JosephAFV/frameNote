@@ -173,6 +173,7 @@ services:
       ADSENSE_CLIENT_ID: ${ADSENSE_CLIENT_ID:-}
       ADSENSE_BANNER_SLOT: ${ADSENSE_BANNER_SLOT:-}
       ADS_PREROLL_COOLDOWN_SEC: ${ADS_PREROLL_COOLDOWN_SEC:-90}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
 
   servicio-asistente:
     build: ./servicio-asistente

@@ -36,7 +36,8 @@ function createInMemoryDeps(plan = 'FREE') {
       imaVastTagUrl: '',
       adsenseClientId: '',
       adsenseBannerSlot: '',
-      prerollCooldownSeconds: 90
+      prerollCooldownSeconds: 90,
+      adminEmails: new Set(['admin@framenote.dev'])
     }
   };
 }
@@ -96,4 +97,19 @@ test('genera XML estándar IAB VAST 3.0 válido', async () => {
   assert.equal(res.status, 200);
   assert.ok(res.text.includes('<VAST version="3.0">'));
   assert.ok(res.text.includes('<Linear skipoffset="00:00:05">'));
+});
+
+test('bloquea métricas y campañas a usuarios normales y las permite solo al administrador', async () => {
+  const app = createApp(createInMemoryDeps('FREE'));
+  const denied = await request(app, 'GET', '/api/ads/metrics', {
+    'X-Account-Id': 'u-normal',
+    'X-Account-Email': 'cliente@correo.com'
+  });
+  assert.equal(denied.status, 403);
+
+  const allowed = await request(app, 'GET', '/api/ads/metrics', {
+    'X-Account-Id': 'u-admin',
+    'X-Account-Email': 'admin@framenote.dev'
+  });
+  assert.equal(allowed.status, 200);
 });

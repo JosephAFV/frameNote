@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/auth.guard';
+import { adminGuard, authGuard } from './core/auth.guard';
 import { AuthPageComponent } from './pages/auth.page';
 import { DashboardPageComponent } from './pages/dashboard.page';
 import { ProjectPageComponent } from './pages/project.page';
@@ -21,7 +21,7 @@ export const routes: Routes = [
   { path: 'videos/:id', component: VideoVersionsPageComponent, canActivate: [authGuard] },
   { path: 'versions/:id', component: ReviewRoomPageComponent, canActivate: [authGuard] },
   { path: 'assistant', component: AssistantPageComponent, canActivate: [authGuard] },
-  { path: 'ads', component: AdsMonetizationPageComponent, canActivate: [authGuard] },
+  { path: 'ads', component: AdsMonetizationPageComponent, canActivate: [authGuard, adminGuard] },
   { path: 'billing', component: BillingPageComponent, canActivate: [authGuard] },
   { path: 'notifications', component: NotificationsPageComponent, canActivate: [authGuard] },
   { path: 'profile', component: ProfilePageComponent, canActivate: [authGuard] },
