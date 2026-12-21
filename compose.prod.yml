@@ -40,6 +40,7 @@ services:
     build: !reset null
     ports: !reset []
     environment:
+      SPRING_PROFILES_ACTIVE: prod
       JAVA_OPTS: "-Xms48m -Xmx220m -XX:+UseSerialGC -Xss256k"
 
   frontend:
