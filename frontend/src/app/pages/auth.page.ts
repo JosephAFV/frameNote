@@ -16,13 +16,12 @@ import { ToastService } from '../core/toast.service';
         <div class="brand" style="padding: 0; margin-bottom: 18px;">
           <span class="brand-logo">▶</span>
           <span>FrameNote</span>
-          <span class="brand-tag">Microservicios</span>
         </div>
 
         @if (mode() === 'login' || mode() === 'register') {
           <h2 style="margin: 0 0 6px;">{{ mode() === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h2>
           <p class="muted" style="margin: 0 0 20px;">
-            Autenticación JWT centralizada en el API Gateway.
+            Entra para revisar videos con tu equipo.
           </p>
 
           <div [style.display]="googleEnabled() ? 'block' : 'none'" style="margin-bottom: 16px;">
