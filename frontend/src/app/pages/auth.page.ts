@@ -11,7 +11,7 @@ import { ToastService } from '../core/toast.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="auth-wrap">
+    <div class="auth-wrap" style="flex-direction: column;">
       <div class="auth-box">
         <div class="brand" style="padding: 0; margin-bottom: 18px;">
           <span class="brand-logo">▶</span>
@@ -88,6 +88,11 @@ import { ToastService } from '../core/toast.service';
             <button class="btn primary block" type="submit" [disabled]="busy()">Actualizar contraseña</button>
           </form>
         }
+      </div>
+      <div class="muted" style="margin-top: 14px; font-size: 12px; text-align: center;">
+        <a href="/privacidad.html" target="_blank" rel="noopener noreferrer" style="color: inherit;">Privacidad</a>
+        <span> · </span>
+        <a href="/terminos.html" target="_blank" rel="noopener noreferrer" style="color: inherit;">Términos</a>
       </div>
     </div>
   `

@@ -54,6 +54,11 @@ import { ToastService } from './core/toast.service';
               </div>
             }
             <button class="btn block sm" type="button" (click)="auth.logout()">Cerrar sesión</button>
+            <div class="muted" style="margin-top: 10px; font-size: 12px; text-align: center;">
+              <a href="/privacidad.html" target="_blank" rel="noopener noreferrer" style="color: inherit;">Privacidad</a>
+              <span> · </span>
+              <a href="/terminos.html" target="_blank" rel="noopener noreferrer" style="color: inherit;">Términos</a>
+            </div>
           </div>
         </aside>
 
