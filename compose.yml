@@ -1,16 +1,16 @@
 # FrameNote — Arquitectura Políglota de Microservicios
 #
-#   navegador → frontend (Angular 19 + Nginx) → api-gateway (Spring Cloud Gateway + Seguridad JWT única)
-#       ├── servicio-identidad      (Java 21 / Spring Boot)  → PostgreSQL (identidad)
-#       ├── servicio-espacios       (Java 21 / Spring Boot)  → PostgreSQL (espacios)
-#       ├── servicio-videos         (Java 21 + FFmpeg)       → PostgreSQL (videos) + Volumen media/
-#       ├── servicio-revisiones     (Java 21 / Spring Boot)  → PostgreSQL (revisiones)
-#       ├── servicio-pagos          (Java 21 / Spring Boot)  → PostgreSQL (pagos)
-#       ├── servicio-notificaciones (Go 1.23)                → MongoDB Atlas / MongoDB (framenote_notificaciones)
-#       ├── servicio-anuncios       (Node.js 22 / Express)   → MongoDB Atlas (framenote_anuncios) + Redis + Google IMA SDK
-#       └── servicio-asistente      (Python 3.12 / FastAPI)  → SQLite + Ollama (LLM local qwen2.5:1.5b)
+#   navegador → frontend (Angular 19 + Nginx) → api-gateway (Java 21 / Spring Cloud Gateway + Seguridad JWT única)
+#       ├── servicio-identidad      (NestJS / TypeScript)      → PostgreSQL (identidad)
+#       ├── servicio-espacios       (NestJS / TypeScript)      → PostgreSQL (espacios)
+#       ├── servicio-videos         (Python 3.12 / FastAPI)    → PostgreSQL (videos) + FFmpeg + Volumen media/
+#       ├── servicio-revisiones     (NestJS / TypeScript)      → PostgreSQL (revisiones)
+#       ├── servicio-pagos          (PHP 8.3 / PDO)            → PostgreSQL (pagos) + PayPal API v2
+#       ├── servicio-notificaciones (Go 1.23)                  → MongoDB Atlas / MongoDB (framenote_notificaciones)
+#       ├── servicio-anuncios       (Node.js 22 / Express)     → MongoDB Atlas (framenote_anuncios) + Redis + Google IMA SDK
+#       └── servicio-asistente      (Python 3.12 / FastAPI)    → SQLite + OpenAI GPT-4o-mini
 
-x-java-service: &java-service
+x-pg-service: &pg-service
   restart: unless-stopped
   networks: [framenote-network]
   depends_on:
@@ -18,12 +18,12 @@ x-java-service: &java-service
       condition: service_completed_successfully
 
 x-internal-env: &internal-env
-  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+  DB_HOST: postgres
+  DB_PORT: 5432
   DB_USERNAME: ${DB_USERNAME:-framenote}
   DB_PASSWORD: ${DB_PASSWORD:-framenote_dev}
   INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-only-internal-token-0123456789}
   APP_URL: ${APP_URL:-http://localhost:3000}
-  SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
   IDENTIDAD_URL: http://servicio-identidad:8081
   ESPACIOS_URL: http://servicio-espacios:8082
   VIDEOS_URL: http://servicio-videos:8083
@@ -34,7 +34,7 @@ x-internal-env: &internal-env
   ASISTENTE_URL: http://servicio-asistente:8088
 
 services:
-  # ==================== MOTORES DE PERSISTENCIA E IA ====================
+  # ==================== MOTORES DE PERSISTENCIA ====================
 
   postgres:
     image: postgres:16-alpine
@@ -64,7 +64,6 @@ services:
     entrypoint: ["sh", "/db-setup.sh"]
     restart: "no"
 
-  # Instancia local de respaldo cuando MONGODB_URI no apunta a MongoDB Atlas (mongodb+srv://...)
   mongo:
     image: mongo:7
     restart: unless-stopped
@@ -87,48 +86,53 @@ services:
       timeout: 3s
       retries: 10
 
-  # ==================== MICROSERVICIOS ====================
+  # ==================== MICROSERVICIOS POLÍGLOTAS ====================
 
   servicio-identidad:
-    <<: *java-service
-    build: { context: ., dockerfile: servicio-identidad/Dockerfile }
+    <<: *pg-service
+    build: ./servicio-identidad
     environment:
       <<: *internal-env
-      DB_URL: jdbc:postgresql://postgres:5432/identidad
+      PORT: 8081
+      DB_NAME: identidad
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
       PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
 
   servicio-espacios:
-    <<: *java-service
-    build: { context: ., dockerfile: servicio-espacios/Dockerfile }
+    <<: *pg-service
+    build: ./servicio-espacios
     environment:
       <<: *internal-env
-      DB_URL: jdbc:postgresql://postgres:5432/espacios
+      PORT: 8082
+      DB_NAME: espacios
 
   servicio-videos:
-    <<: *java-service
-    build: { context: ., dockerfile: servicio-videos/Dockerfile }
+    <<: *pg-service
+    build: ./servicio-videos
     environment:
       <<: *internal-env
-      DB_URL: jdbc:postgresql://postgres:5432/videos
+      PORT: 8083
+      DB_NAME: videos
       MEDIA_DIR: /media
     volumes: ["${MEDIA_HOST_DIR:-./media}:/media"]
 
   servicio-revisiones:
-    <<: *java-service
-    build: { context: ., dockerfile: servicio-revisiones/Dockerfile }
+    <<: *pg-service
+    build: ./servicio-revisiones
     environment:
       <<: *internal-env
-      DB_URL: jdbc:postgresql://postgres:5432/revisiones
+      PORT: 8084
+      DB_NAME: revisiones
 
   servicio-pagos:
-    <<: *java-service
-    build: { context: ., dockerfile: servicio-pagos/Dockerfile }
+    <<: *pg-service
+    build: ./servicio-pagos
     environment:
       <<: *internal-env
-      DB_URL: jdbc:postgresql://postgres:5432/pagos
+      PORT: 8085
+      DB_NAME: pagos
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
@@ -190,7 +194,7 @@ services:
       REVISIONES_URL: http://servicio-revisiones:8084
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-only-internal-token-0123456789}
 
-  # ==================== API GATEWAY Y FRONTEND ANGULAR ====================
+  # ==================== API GATEWAY (JAVA 21) Y FRONTEND (ANGULAR 19) ====================
 
   api-gateway:
     build: { context: ., dockerfile: api-gateway/Dockerfile }

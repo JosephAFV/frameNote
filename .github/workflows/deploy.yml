@@ -24,19 +24,19 @@ jobs:
             context: .
             file: api-gateway/Dockerfile
           - name: servicio-identidad
-            context: .
+            context: ./servicio-identidad
             file: servicio-identidad/Dockerfile
           - name: servicio-espacios
-            context: .
+            context: ./servicio-espacios
             file: servicio-espacios/Dockerfile
           - name: servicio-videos
-            context: .
+            context: ./servicio-videos
             file: servicio-videos/Dockerfile
           - name: servicio-revisiones
-            context: .
+            context: ./servicio-revisiones
             file: servicio-revisiones/Dockerfile
           - name: servicio-pagos
-            context: .
+            context: ./servicio-pagos
             file: servicio-pagos/Dockerfile
           - name: servicio-notificaciones
             context: ./servicio-notificaciones

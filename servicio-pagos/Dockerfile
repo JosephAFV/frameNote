@@ -1,25 +1,18 @@
 # syntax=docker/dockerfile:1
-FROM maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /src
-COPY pom.xml .
-COPY common common
-COPY api-gateway api-gateway
-COPY servicio-identidad servicio-identidad
-COPY servicio-espacios servicio-espacios
-COPY servicio-videos servicio-videos
-COPY servicio-revisiones servicio-revisiones
-COPY servicio-pagos servicio-pagos
-RUN --mount=type=cache,target=/root/.m2 mvn -q -B -pl servicio-pagos -am package -DskipTests
+# Microservicio de Pagos implementado en PHP 8.3 con PDO PostgreSQL y PayPal Orders API v2.
 
-FROM eclipse-temurin:21-jre
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --create-home --uid 10001 framenote
+FROM php:8.3-cli-alpine
+RUN apk add --no-cache postgresql-dev curl-dev curl \
+    && docker-php-ext-install pdo_pgsql curl \
+    && adduser -D -u 10001 framenote
 WORKDIR /app
+COPY src ./src
+COPY public ./public
+COPY tests ./tests
+RUN php tests/plans_test.php && chown -R framenote:framenote /app
 USER framenote
 ENV PORT=8085
-ENV JAVA_OPTS="-Xms64m -Xmx256m -XX:+UseSerialGC -Xss512k"
-COPY --from=build /src/servicio-pagos/target/servicio-pagos.jar app.jar
 EXPOSE 8085
-HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=6 \
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6 \
   CMD curl -fs http://localhost:${PORT}/actuator/health || exit 1
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+CMD ["sh", "-c", "exec php -S 0.0.0.0:${PORT} public/index.php"]

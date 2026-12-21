@@ -2,14 +2,8 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY pom.xml .
-COPY common common
 COPY api-gateway api-gateway
-COPY servicio-identidad servicio-identidad
-COPY servicio-espacios servicio-espacios
-COPY servicio-videos servicio-videos
-COPY servicio-revisiones servicio-revisiones
-COPY servicio-pagos servicio-pagos
-RUN --mount=type=cache,target=/root/.m2 mvn -q -B -pl api-gateway -am package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -q -B -pl api-gateway package -DskipTests
 
 FROM eclipse-temurin:21-jre
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \

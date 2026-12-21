@@ -21,7 +21,7 @@ class AssistantHistoryStore:
                 test_conn.execute("PRAGMA user_version = 1")
                 test_conn.close()
                 return
-            except sqlite3.OperationalError:
+            except (OSError, sqlite3.OperationalError):
                 self.db_path = "/tmp/assistant.db"
                 Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._persistent_conn = sqlite3.connect(":memory:", check_same_thread=False) if self.db_path == ":memory:" else None

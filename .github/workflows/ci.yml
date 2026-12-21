@@ -8,7 +8,7 @@ on:
 
 jobs:
   test-java:
-    name: Pruebas Java 21 (Maven)
+    name: Pruebas Java 21 (api-gateway)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +17,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Compilar y verificar todos los módulos Java
+      - name: Verificar API Gateway (Spring Cloud Gateway + JWT)
         run: mvn -B verify
 
   test-go:
@@ -32,15 +32,32 @@ jobs:
         working-directory: servicio-notificaciones
         run: go mod tidy && go test -v ./...
 
+  test-php:
+    name: Pruebas PHP 8.3 (servicio-pagos)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar pruebas de dominio PHP
+        run: docker run --rm -v "${{ github.workspace }}/servicio-pagos:/app" -w /app php:8.3-cli-alpine php tests/plans_test.php
+
   test-node:
-    name: Pruebas Node.js y Build Angular
+    name: Pruebas NestJS, Express y Angular
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Probar servicio-anuncios
+      - name: Probar servicio-identidad (NestJS)
+        working-directory: servicio-identidad
+        run: npm install --no-audit --no-fund && npm run build && npm test
+      - name: Probar servicio-espacios (NestJS)
+        working-directory: servicio-espacios
+        run: npm install --no-audit --no-fund && npm run build && npm test
+      - name: Probar servicio-revisiones (NestJS)
+        working-directory: servicio-revisiones
+        run: npm install --no-audit --no-fund && npm run build && npm test
+      - name: Probar servicio-anuncios (Express)
         working-directory: servicio-anuncios
         run: npm ci && npm test
       - name: Compilar frontend Angular 19
@@ -48,22 +65,29 @@ jobs:
         run: npm ci && npm run build
 
   test-python:
-    name: Pruebas Python (servicio-asistente)
+    name: Pruebas Python (servicio-videos y servicio-asistente)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Ejecutar pruebas unitarias FastAPI
+      - name: Probar servicio-videos (FastAPI + formatos)
+        working-directory: servicio-videos
+        run: |
+          pip install -r requirements.txt
+          python -m unittest discover -s tests -v
+      - name: Probar servicio-asistente (FastAPI + IA)
         working-directory: servicio-asistente
+        env:
+          ASSISTANT_SQLITE_PATH: /tmp/ci-assistant.db
         run: |
           pip install -r requirements.txt
           python -m unittest discover -s tests -v
 
   build-docker:
     name: Construir imágenes Docker
-    needs: [ test-java, test-go, test-node, test-python ]
+    needs: [ test-java, test-go, test-php, test-node, test-python ]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -73,19 +97,19 @@ jobs:
             context: .
             file: api-gateway/Dockerfile
           - name: servicio-identidad
-            context: .
+            context: ./servicio-identidad
             file: servicio-identidad/Dockerfile
           - name: servicio-espacios
-            context: .
+            context: ./servicio-espacios
             file: servicio-espacios/Dockerfile
           - name: servicio-videos
-            context: .
+            context: ./servicio-videos
             file: servicio-videos/Dockerfile
           - name: servicio-revisiones
-            context: .
+            context: ./servicio-revisiones
             file: servicio-revisiones/Dockerfile
           - name: servicio-pagos
-            context: .
+            context: ./servicio-pagos
             file: servicio-pagos/Dockerfile
           - name: servicio-notificaciones
             context: ./servicio-notificaciones

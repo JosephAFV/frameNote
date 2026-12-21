@@ -1,25 +1,20 @@
-# syntax=docker/dockerfile:1
-FROM maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /src
-COPY pom.xml .
-COPY common common
-COPY api-gateway api-gateway
-COPY servicio-identidad servicio-identidad
-COPY servicio-espacios servicio-espacios
-COPY servicio-videos servicio-videos
-COPY servicio-revisiones servicio-revisiones
-COPY servicio-pagos servicio-pagos
-RUN --mount=type=cache,target=/root/.m2 mvn -q -B -pl servicio-revisiones -am package -DskipTests
-
-FROM eclipse-temurin:21-jre
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --create-home --uid 10001 framenote
+# syntax=docker/dockerfile:1.7
+FROM node:22-alpine AS build
 WORKDIR /app
+COPY package.json tsconfig.json ./
+RUN npm install --no-audit --no-fund
+COPY src ./src
+COPY test ./test
+RUN npm run build && npm test && npm prune --omit=dev
+
+FROM node:22-alpine
+RUN apk add --no-cache curl && adduser -D -u 10001 framenote
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/package.json ./package.json
 USER framenote
-ENV PORT=8084
-ENV JAVA_OPTS="-Xms64m -Xmx256m -XX:+UseSerialGC -Xss512k"
-COPY --from=build /src/servicio-revisiones/target/servicio-revisiones.jar app.jar
 EXPOSE 8084
-HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=6 \
-  CMD curl -fs http://localhost:${PORT}/actuator/health || exit 1
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+HEALTHCHECK --interval=10s --timeout=3s --retries=10 --start-period=15s \
+  CMD curl -fsS http://localhost:8084/actuator/health || exit 1
+CMD ["node", "dist/main.js"]

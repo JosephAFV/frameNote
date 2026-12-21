@@ -1,6 +1,6 @@
 # FrameNote — Plataforma Colaborativa de Revisión de Video en Microservicios
 
-**FrameNote** es una plataforma empresarial basada en una **arquitectura políglota de microservicios** para equipos audiovisuales, agencias creativas y productoras. Centraliza el versionado multi-formato de videos, la revisión cuadro por cuadro con anotaciones gráficas en el instante exacto, el control de aprobación sin pendientes, la monetización publicitaria inteligente para cuentas gratuitas y un asistente de IA con LLM local para recomendar prioridades, títulos, descripciones y mejoras técnicas/editoriales.
+**FrameNote** es una plataforma empresarial basada en una **arquitectura políglota de microservicios** para equipos audiovisuales, agencias creativas y productoras. Centraliza el versionado multi-formato de videos, la revisión cuadro por cuadro con anotaciones gráficas en el instante exacto, el control de aprobación sin pendientes, la monetización publicitaria inteligente para cuentas gratuitas y un asistente de IA con OpenAI (`gpt-4o-mini-2024-07-18`) para recomendar prioridades, títulos, descripciones y mejoras técnicas/editoriales.
 
 ---
 
@@ -24,32 +24,32 @@ Navegador ──► Frontend (Angular 19 + TypeScript + Nginx :3000)
                     │
                     ▼
           API Gateway (Java 21 + Spring Cloud Gateway :8080)
-          [Único emisor y validador de JWT HS256 · Inyecta X-Account-Id]
+          [Único componente en Java · Único emisor y validador de JWT HS256]
                     │
     ┌───────────────┼───────────────┬───────────────┬───────────────┐
     ▼               ▼               ▼               ▼               ▼
- Java 21         Java 21         Go 1.23       Node.js 22      Python 3.12
-Spring Boot   Spring + FFmpeg   net/http        Express          FastAPI
-(identidad,     (videos)     (notificaciones)  (anuncios)      (asistente)
- espacios,          │               │               │               │
- revisiones,        ▼               ▼               ▼               ▼
- pagos)         PostgreSQL    MongoDB Atlas   MongoDB Atlas   SQLite + Ollama
-    │           + /media      (notificaciones) + Redis         (qwen2.5:1.5b)
-    ▼
-PostgreSQL (1 BD autónoma por servicio)
+ NestJS 11     Python 3.12       PHP 8.3         Go 1.23       Node.js 22
+(TypeScript)     FastAPI          PDO           net/http        Express
+(identidad,   (videos+FFmpeg,    (pagos +   (notificaciones)   (anuncios)
+ espacios,     asistente IA)    PayPal v2)          │               │
+ revisiones)        │               │               ▼               ▼
+    │               ▼               ▼         MongoDB Atlas   MongoDB Atlas
+    ▼         PostgreSQL +     PostgreSQL     (notificaciones)   + Redis
+PostgreSQL    SQLite + /media   (pagos)                       + Google IMA
+(1 BD c/u)    + OpenAI GPT-4o
 ```
 
 | Componente | Puerto | Tecnología / Lenguaje | Persistencia Propia | Responsabilidad y Reglas de Negocio |
 |---|---|---|---|---|
 | **`frontend`** | `3000` | **Angular 19 (TypeScript)** + Nginx | — | SPA modular con Guards, HTTP Interceptor JWT/refresh, sala de revisión con `<canvas>`, reproductor **Google IMA SDK** y consola IA. |
-| **`api-gateway`** | `8080` | **Java 21 + Spring Cloud Gateway** | — | Punto único de entrada, CORS, Swagger unificado y **gestión exclusiva de emisión, firma y validación JWT (`HS256`)**. |
-| **`servicio-identidad`** | `8081` | **Java 21 + Spring Boot** | **PostgreSQL** (`identidad`) | Registro, cuentas, BCrypt, Google OAuth, recuperación de clave y *refresh tokens* rotativos con detección de robo. |
-| **`servicio-espacios`** | `8082` | **Java 21 + Spring Boot** | **PostgreSQL** (`espacios`) | Espacios, planes (`Free`, `Pro`, `Studio`), cuotas con compensación, proyectos, roles (`OWNER/EDITOR/REVIEWER`), invitaciones y auditoría. |
-| **`servicio-videos`** | `8083` | **Java 21 + Spring Boot + FFmpeg** | **PostgreSQL** (`videos`) + `/media` | Versionado de videos, validación binaria **`MP4`, `WebM`, `MOV`, `MKV`, `AVI`**, transcodificación `FFmpeg` y streaming firmado. |
-| **`servicio-revisiones`** | `8084` | **Java 21 + Spring Boot** | **PostgreSQL** (`revisiones`) | Observaciones en línea de tiempo, validación geométrica de trazos, hilos de comentarios y resumen de avance. |
-| **`servicio-pagos`** | `8085` | **Java 21 + Spring Boot** | **PostgreSQL** (`pagos`) | Checkout y captura de planes `Pro` y `Studio` (PayPal Orders v2 o simulador) con activación diferida idempotente. |
+| **`api-gateway`** | `8080` | **Java 21 + Spring Cloud Gateway** | — | **Único componente en Java**: punto de entrada, CORS, Swagger unificado y **gestión exclusiva de emisión, firma y validación JWT (`HS256`)**. |
+| **`servicio-identidad`** | `8081` | **NestJS 11 (TypeScript)** | **PostgreSQL** (`identidad`) | Registro, cuentas, BCrypt, Google OAuth, recuperación de clave y *refresh tokens* rotativos con detección de robo. |
+| **`servicio-espacios`** | `8082` | **NestJS 11 (TypeScript)** | **PostgreSQL** (`espacios`) | Espacios, planes (`Free`, `Pro`, `Studio`), cuotas con compensación, proyectos, roles (`OWNER/EDITOR/REVIEWER`), invitaciones y auditoría. |
+| **`servicio-videos`** | `8083` | **Python 3.12 + FastAPI + FFmpeg** | **PostgreSQL** (`videos`) + `/media` | Versionado de videos, validación binaria **`MP4`, `WebM`, `MOV`, `MKV`, `AVI`**, transcodificación `FFmpeg` y streaming HTTP Range firmado. |
+| **`servicio-revisiones`** | `8084` | **NestJS 11 (TypeScript)** | **PostgreSQL** (`revisiones`) | Observaciones en línea de tiempo, validación geométrica de trazos, hilos de comentarios y resumen de avance. |
+| **`servicio-pagos`** | `8085` | **PHP 8.3 (PDO)** | **PostgreSQL** (`pagos`) | Checkout y captura de planes `Pro` y `Studio` (PayPal Orders v2 o simulador) con activación diferida idempotente. |
 | **`servicio-notificaciones`** | `8086` | **Go 1.23 (Golang)** | **MongoDB Atlas** (`framenote_notificaciones`) | Despacho concurrente de avisos internos con validación anti-XSS de enlaces profundos y envío asíncrono de correos SMTP. |
-| **`servicio-anuncios`** | `8087` | **Node.js 22 + Express** | **MongoDB Atlas** (`framenote_anuncios`) + **Redis** | Decisión publicitaria por plan, entrega **Google IMA SDK (VAST 3.0)** / AdSense, *frequency capping* en Redis y métricas CPM/CPC. |
+| **`servicio-anuncios`** | `8087` | **Node.js 22 + Express** | **MongoDB Atlas** (`framenote_anuncios`) + **Redis** | Decisión publicitaria por plan (`Free` vs `Pro`/`Studio`), entrega **Google IMA SDK (VAST 3.0)** / AdSense, *frequency capping* en Redis y métricas CPM/CPC. |
 | **`servicio-asistente`** | `8088` | **Python 3.12 + FastAPI** | **SQLite** (`assistant.db`) + **OpenAI GPT-4o-mini** | Recomendación priorizada de entregas, paquete de publicación (títulos, descripción, hashtags) y chat contextual. |
 
 ### Seguridad Centralizada en el API Gateway

@@ -1,26 +1,19 @@
-# syntax=docker/dockerfile:1
-FROM maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /src
-COPY pom.xml .
-COPY common common
-COPY api-gateway api-gateway
-COPY servicio-identidad servicio-identidad
-COPY servicio-espacios servicio-espacios
-COPY servicio-videos servicio-videos
-COPY servicio-revisiones servicio-revisiones
-COPY servicio-pagos servicio-pagos
-RUN --mount=type=cache,target=/root/.m2 mvn -q -B -pl servicio-videos -am package -DskipTests
-
-FROM eclipse-temurin:21-jre
-RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --create-home --uid 10001 framenote \
-    && mkdir -p /media /app && chown -R framenote:framenote /media /app
+# syntax=docker/dockerfile:1.7
+FROM python:3.12-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ffmpeg \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -r -u 10001 framenote
 WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app ./app
+COPY tests ./tests
+RUN python -m unittest discover -s tests -v \
+ && mkdir -p /media \
+ && chown -R framenote:framenote /app /media
 USER framenote
-ENV PORT=8083
-ENV JAVA_OPTS="-Xms64m -Xmx320m -XX:+UseSerialGC -Xss512k"
-COPY --from=build /src/servicio-videos/target/servicio-videos.jar app.jar
 EXPOSE 8083
-HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=6 \
-  CMD curl -fs http://localhost:${PORT}/actuator/health || exit 1
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+HEALTHCHECK --interval=10s --timeout=3s --retries=10 --start-period=15s \
+  CMD curl -fsS http://localhost:8083/actuator/health || exit 1
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8083"]

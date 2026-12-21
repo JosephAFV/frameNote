@@ -13,16 +13,10 @@
   <artifactId>framenote-microservicios</artifactId>
   <version>2.0.0</version>
   <packaging>pom</packaging>
-  <name>FrameNote · Microservicios</name>
+  <name>FrameNote · API Gateway (Java 21)</name>
 
   <modules>
-    <module>common</module>
     <module>api-gateway</module>
-    <module>servicio-identidad</module>
-    <module>servicio-espacios</module>
-    <module>servicio-videos</module>
-    <module>servicio-revisiones</module>
-    <module>servicio-pagos</module>
   </modules>
 
   <properties>
@@ -39,16 +33,6 @@
         <version>${spring-cloud.version}</version>
         <type>pom</type>
         <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>com.framenote</groupId>
-        <artifactId>framenote-common</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.springdoc</groupId>
-        <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-        <version>${springdoc.version}</version>
       </dependency>
       <dependency>
         <groupId>org.springdoc</groupId>
