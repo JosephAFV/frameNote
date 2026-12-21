@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { ToastService } from './core/toast.service';
@@ -11,14 +11,14 @@ import { ToastService } from './core/toast.service';
   template: `
     @if (auth.isAuthenticated()) {
       <div class="shell">
-        <aside class="sidebar">
+        <aside class="sidebar" [class.open]="menuOpen()">
           <div class="brand">
             <span class="brand-logo">▶</span>
             <span>FrameNote</span>
-            <span class="brand-tag">Angular</span>
+            <button class="btn sm menu-toggle" type="button" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">☰ Menú</button>
           </div>
 
-          <nav class="nav-group">
+          <nav class="nav-group" (click)="menuOpen.set(false)">
             <a class="nav-link" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
               <span>Proyectos</span>
             </a>
@@ -46,7 +46,7 @@ import { ToastService } from './core/toast.service';
             </a>
           </nav>
 
-          <div style="margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border);">
+            <div class="sidebar-account" style="margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border);" (click)="menuOpen.set(false)">
             @if (auth.profile(); as me) {
               <div style="padding: 6px 10px 10px;">
                 <div style="font-weight: 600;">{{ me.name }}</div>
@@ -80,8 +80,9 @@ import { ToastService } from './core/toast.service';
   `
 })
 export class AppComponent implements OnInit, OnDestroy {
+  readonly menuOpen = signal(false);
   private pollHandle: any;
-
+  
   constructor(
     public readonly auth: AuthService,
     public readonly toasts: ToastService,
