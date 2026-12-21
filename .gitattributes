@@ -1,3 +1,8 @@
 # Los scripts que corren dentro de contenedores Linux deben conservar saltos de línea LF.
 *.sh text eol=lf
 Dockerfile text eol=lf
+
+# Excluir archivos generados del cálculo de lenguajes de GitHub Linguist
+package-lock.json linguist-generated=true
+*.min.js linguist-generated=true
+*.min.css linguist-generated=true
