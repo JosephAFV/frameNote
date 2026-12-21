@@ -20,37 +20,35 @@ En proyectos audiovisuales reales, las correcciones de clientes y directores sue
 ## Arquitectura Políglota y Autonomía de Datos
 
 ```text
-Navegador ──► Frontend (Angular 19 + TypeScript + Nginx :3000)
+Navegador ──► Frontend (Angular 19 + Nginx :3000)
                     │
                     ▼
           API Gateway (Java 21 + Spring Cloud Gateway :8080)
           [Único componente en Java · Único emisor y validador de JWT HS256]
                     │
-    ┌───────────────┼───────────────┬───────────────┬───────────────┐
-    ▼               ▼               ▼               ▼               ▼
- NestJS 11     Python 3.12       PHP 8.3         Go 1.23       Node.js 22
-(TypeScript)     FastAPI          PDO           net/http        Express
-(identidad,   (videos+FFmpeg,    (pagos +   (notificaciones)   (anuncios)
- espacios,     asistente IA)    PayPal v2)          │               │
- revisiones)        │               │               ▼               ▼
-    │               ▼               ▼         MongoDB Atlas   MongoDB Atlas
-    ▼         PostgreSQL +     PostgreSQL     (notificaciones)   + Redis
-PostgreSQL    SQLite + /media   (pagos)                       + Google IMA
-(1 BD c/u)    + OpenAI GPT-4o
+   ┌────────┬───────┴──┬────────┬────────┬────────┬────────┬────────┐
+   ▼        ▼          ▼        ▼        ▼        ▼        ▼        ▼
+  C#    TypeScript  Python    Ruby      PHP       Go     JavaScript Dart 3
+(.NET 8) (NestJS)  (FastAPI) (Sinatra) (PDO)  (net/http) (Express) (Shelf)
+identid. espacios   videos  revisiones pagos   notific.  anuncios  asistente
+   │        │         │         │        │        │         │        │
+   ▼        ▼         ▼         ▼        ▼        ▼         ▼        ▼
+  PG       PG     PG+/media    PG       PG     MongoDB   MongoDB   SQLite
+                                                          +Redis   +OpenAI
 ```
 
 | Componente | Puerto | Tecnología / Lenguaje | Persistencia Propia | Responsabilidad y Reglas de Negocio |
 |---|---|---|---|---|
 | **`frontend`** | `3000` | **Angular 19 (TypeScript)** + Nginx | — | SPA modular con Guards, HTTP Interceptor JWT/refresh, sala de revisión con `<canvas>`, reproductor **Google IMA SDK** y consola IA. |
 | **`api-gateway`** | `8080` | **Java 21 + Spring Cloud Gateway** | — | **Único componente en Java**: punto de entrada, CORS, Swagger unificado y **gestión exclusiva de emisión, firma y validación JWT (`HS256`)**. |
-| **`servicio-identidad`** | `8081` | **NestJS 11 (TypeScript)** | **PostgreSQL** (`identidad`) | Registro, cuentas, BCrypt, Google OAuth, recuperación de clave y *refresh tokens* rotativos con detección de robo. |
-| **`servicio-espacios`** | `8082` | **NestJS 11 (TypeScript)** | **PostgreSQL** (`espacios`) | Espacios, planes (`Free`, `Pro`, `Studio`), cuotas con compensación, proyectos, roles (`OWNER/EDITOR/REVIEWER`), invitaciones y auditoría. |
-| **`servicio-videos`** | `8083` | **Python 3.12 + FastAPI + FFmpeg** | **PostgreSQL** (`videos`) + `/media` | Versionado de videos, validación binaria **`MP4`, `WebM`, `MOV`, `MKV`, `AVI`**, transcodificación `FFmpeg` y streaming HTTP Range firmado. |
-| **`servicio-revisiones`** | `8084` | **NestJS 11 (TypeScript)** | **PostgreSQL** (`revisiones`) | Observaciones en línea de tiempo, validación geométrica de trazos, hilos de comentarios y resumen de avance. |
+| **`servicio-identidad`** | `8081` | **C# (.NET 8 ASP.NET Core)** | **PostgreSQL** (`identidad`) | Registro, cuentas, BCrypt, Google OAuth, recuperación de clave y *refresh tokens* rotativos con detección de robo. |
+| **`servicio-espacios`** | `8082` | **TypeScript (NestJS 11)** | **PostgreSQL** (`espacios`) | Espacios, planes (`Free`, `Pro`, `Studio`), cuotas con compensación, proyectos, roles (`OWNER/EDITOR/REVIEWER`), invitaciones y auditoría. |
+| **`servicio-videos`** | `8083` | **Python 3.12 (FastAPI + FFmpeg)** | **PostgreSQL** (`videos`) + `/media` | Versionado de videos, validación binaria **`MP4`, `WebM`, `MOV`, `MKV`, `AVI`**, transcodificación `FFmpeg` y streaming HTTP Range firmado. |
+| **`servicio-revisiones`** | `8084` | **Ruby 3.3 (Sinatra)** | **PostgreSQL** (`revisiones`) | Observaciones en línea de tiempo, validación geométrica de trazos, hilos de comentarios y resumen de avance. |
 | **`servicio-pagos`** | `8085` | **PHP 8.3 (PDO)** | **PostgreSQL** (`pagos`) | Checkout y captura de planes `Pro` y `Studio` (PayPal Orders v2 o simulador) con activación diferida idempotente. |
 | **`servicio-notificaciones`** | `8086` | **Go 1.23 (Golang)** | **MongoDB Atlas** (`framenote_notificaciones`) | Despacho concurrente de avisos internos con validación anti-XSS de enlaces profundos y envío asíncrono de correos SMTP. |
-| **`servicio-anuncios`** | `8087` | **Node.js 22 + Express** | **MongoDB Atlas** (`framenote_anuncios`) + **Redis** | Decisión publicitaria por plan (`Free` vs `Pro`/`Studio`), entrega **Google IMA SDK (VAST 3.0)** / AdSense, *frequency capping* en Redis y métricas CPM/CPC. |
-| **`servicio-asistente`** | `8088` | **Python 3.12 + FastAPI** | **SQLite** (`assistant.db`) + **OpenAI GPT-4o-mini** | Recomendación priorizada de entregas, paquete de publicación (títulos, descripción, hashtags) y chat contextual. |
+| **`servicio-anuncios`** | `8087` | **JavaScript (Node.js 22 + Express)** | **MongoDB Atlas** (`framenote_anuncios`) + **Redis** | Decisión publicitaria por plan (`Free` vs `Pro`/`Studio`), entrega **Google IMA SDK (VAST 3.0)** / AdSense, *frequency capping* en Redis y métricas CPM/CPC. |
+| **`servicio-asistente`** | `8088` | **Dart 3 (Shelf AOT)** | **SQLite** (`assistant.db`) + **OpenAI GPT-4o-mini** | Recomendación priorizada de entregas, paquete de publicación (títulos, descripción, hashtags) y chat contextual. |
 
 ### Seguridad Centralizada en el API Gateway
 - **Único dueño del JWT:** `JWT_SECRET` existe exclusivamente en `api-gateway`. Al iniciar o renovar sesión, el Gateway firma el JWT; al recibir solicitudes `/api/**`, valida firma, expiración y emisor, limpia cabeceras externas para impedir *header spoofing*, retira `Authorization` y propaga `X-Account-Id` hacia los microservicios internos.

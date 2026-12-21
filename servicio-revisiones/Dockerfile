@@ -1,20 +1,18 @@
-# syntax=docker/dockerfile:1.7
-FROM node:22-alpine AS build
+# syntax=docker/dockerfile:1
+FROM ruby:3.3-alpine
+RUN apk add --no-cache build-base postgresql-dev curl \
+ && adduser -D -u 10001 framenote
 WORKDIR /app
-COPY package.json tsconfig.json ./
-RUN npm install --no-audit --no-fund
-COPY src ./src
+COPY Gemfile ./
+RUN bundle install --jobs 4
+COPY lib ./lib
 COPY test ./test
-RUN npm run build && npm test && npm prune --omit=dev
-
-FROM node:22-alpine
-RUN apk add --no-cache curl && adduser -D -u 10001 framenote
-WORKDIR /app
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/package.json ./package.json
+COPY app.rb ./
+RUN ruby test/rules_test.rb \
+ && apk del build-base \
+ && chown -R framenote:framenote /app
 USER framenote
 EXPOSE 8084
 HEALTHCHECK --interval=10s --timeout=3s --retries=10 --start-period=15s \
   CMD curl -fsS http://localhost:8084/actuator/health || exit 1
-CMD ["node", "dist/main.js"]
+CMD ["ruby", "app.rb"]

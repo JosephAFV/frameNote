@@ -20,8 +20,20 @@ jobs:
       - name: Verificar API Gateway (Spring Cloud Gateway + JWT)
         run: mvn -B verify
 
+  test-csharp:
+    name: Pruebas C# .NET 8 (servicio-identidad)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Compilar y ejecutar pruebas C#
+        working-directory: servicio-identidad
+        run: dotnet run -- --self-test
+
   test-go:
-    name: Pruebas Go (servicio-notificaciones)
+    name: Pruebas Go 1.23 (servicio-notificaciones)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,24 +52,45 @@ jobs:
       - name: Ejecutar pruebas de dominio PHP
         run: docker run --rm -v "${{ github.workspace }}/servicio-pagos:/app" -w /app php:8.3-cli-alpine php tests/plans_test.php
 
+  test-ruby:
+    name: Pruebas Ruby 3.3 (servicio-revisiones)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Ejecutar pruebas Minitest Ruby
+        working-directory: servicio-revisiones
+        run: ruby test/rules_test.rb
+
+  test-dart:
+    name: Pruebas Dart 3 (servicio-asistente)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Ejecutar pruebas Dart 3
+        working-directory: servicio-asistente
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+          dart pub get
+          dart run test/logic_test.dart
+
   test-node:
-    name: Pruebas NestJS, Express y Angular
+    name: Pruebas NestJS (TS), Express (JS) y Angular
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Probar servicio-identidad (NestJS)
-        working-directory: servicio-identidad
-        run: npm install --no-audit --no-fund && npm run build && npm test
-      - name: Probar servicio-espacios (NestJS)
+      - name: Probar servicio-espacios (NestJS / TypeScript)
         working-directory: servicio-espacios
         run: npm install --no-audit --no-fund && npm run build && npm test
-      - name: Probar servicio-revisiones (NestJS)
-        working-directory: servicio-revisiones
-        run: npm install --no-audit --no-fund && npm run build && npm test
-      - name: Probar servicio-anuncios (Express)
+      - name: Probar servicio-anuncios (Node.js / Express)
         working-directory: servicio-anuncios
         run: npm ci && npm test
       - name: Compilar frontend Angular 19
@@ -65,7 +98,7 @@ jobs:
         run: npm ci && npm run build
 
   test-python:
-    name: Pruebas Python (servicio-videos y servicio-asistente)
+    name: Pruebas Python 3.12 (servicio-videos)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,17 +110,10 @@ jobs:
         run: |
           pip install -r requirements.txt
           python -m unittest discover -s tests -v
-      - name: Probar servicio-asistente (FastAPI + IA)
-        working-directory: servicio-asistente
-        env:
-          ASSISTANT_SQLITE_PATH: /tmp/ci-assistant.db
-        run: |
-          pip install -r requirements.txt
-          python -m unittest discover -s tests -v
 
   build-docker:
     name: Construir imágenes Docker
-    needs: [ test-java, test-go, test-php, test-node, test-python ]
+    needs: [ test-java, test-csharp, test-go, test-php, test-ruby, test-dart, test-node, test-python ]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

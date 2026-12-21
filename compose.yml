@@ -1,14 +1,14 @@
 # FrameNote — Arquitectura Políglota de Microservicios
 #
 #   navegador → frontend (Angular 19 + Nginx) → api-gateway (Java 21 / Spring Cloud Gateway + Seguridad JWT única)
-#       ├── servicio-identidad      (NestJS / TypeScript)      → PostgreSQL (identidad)
-#       ├── servicio-espacios       (NestJS / TypeScript)      → PostgreSQL (espacios)
+#       ├── servicio-identidad      (C# / .NET 8 ASP.NET Core) → PostgreSQL (identidad)
+#       ├── servicio-espacios       (TypeScript / NestJS 11)   → PostgreSQL (espacios)
 #       ├── servicio-videos         (Python 3.12 / FastAPI)    → PostgreSQL (videos) + FFmpeg + Volumen media/
-#       ├── servicio-revisiones     (NestJS / TypeScript)      → PostgreSQL (revisiones)
+#       ├── servicio-revisiones     (Ruby 3.3 / Sinatra)       → PostgreSQL (revisiones)
 #       ├── servicio-pagos          (PHP 8.3 / PDO)            → PostgreSQL (pagos) + PayPal API v2
 #       ├── servicio-notificaciones (Go 1.23)                  → MongoDB Atlas / MongoDB (framenote_notificaciones)
-#       ├── servicio-anuncios       (Node.js 22 / Express)     → MongoDB Atlas (framenote_anuncios) + Redis + Google IMA SDK
-#       └── servicio-asistente      (Python 3.12 / FastAPI)    → SQLite + OpenAI GPT-4o-mini
+#       ├── servicio-anuncios       (JavaScript / Express)     → MongoDB Atlas (framenote_anuncios) + Redis + Google IMA SDK
+#       └── servicio-asistente      (Dart 3 / Shelf)           → SQLite + OpenAI GPT-4o-mini
 
 x-pg-service: &pg-service
   restart: unless-stopped
