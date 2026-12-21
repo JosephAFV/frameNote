@@ -13,7 +13,6 @@ import { ToastService } from '../core/toast.service';
   template: `
     <div class="page-header">
       <div>
-        <div class="eyebrow">Python 3.12 · FastAPI · SQLite · OpenAI GPT-4o-mini</div>
         <h1>Asistente Inteligente de Recomendación de Videos</h1>
         <p>{{ summary() }}</p>
       </div>

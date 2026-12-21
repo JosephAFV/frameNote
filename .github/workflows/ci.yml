@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "dev", "test" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "dev", "test" ]
 
 jobs:
   test-java:
