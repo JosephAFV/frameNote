@@ -1,5 +1,5 @@
 import json
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 import httpx
 
 
@@ -9,8 +9,12 @@ def format_timestamp(ms: int) -> str:
     return f"{minutes:02d}:{seconds:02d}"
 
 
-def build_heuristic_video_analysis(meta: Dict[str, Any], annotations: List[Dict[str, Any]], project_name: str = "") -> Dict[str, Any]:
-    """Motor analítico determinístico en español: sirve como base técnica y respaldo si Ollama no está cargado."""
+def build_heuristic_video_analysis(
+    meta: Dict[str, Any],
+    annotations: List[Dict[str, Any]],
+    project_name: str = "",
+) -> Dict[str, Any]:
+    """Motor analítico determinístico en español: respaldo instantáneo si no hay OPENAI_API_KEY configurada."""
     base_title = (meta.get("videoTitle") or "Corte de video").strip()
     version_num = meta.get("version") or 1
     fmt = (meta.get("originalFormat") or "MP4").upper()
@@ -24,47 +28,42 @@ def build_heuristic_video_analysis(meta: Dict[str, Any], annotations: List[Dict[
 
     prefix = f"{project_name} · " if project_name else ""
     suggested_titles = [
-        f"{prefix}{base_title} — Corte Oficial v{version_num}",
-        f"{base_title} | Entrega Masterizada ({fmt}{' ' + str(height) + 'p' if height else ''})",
-        f"{prefix}{base_title}: Versión {version_num} lista para aprobación",
+        f"{prefix}{base_title} — Entrega Oficial v{version_num}",
+        f"{base_title} | Master Final ({fmt}{' ' + str(height) + 'p' if height else ''})",
+        f"{prefix}{base_title}: Versión {version_num} lista para publicación",
     ]
 
     open_notes = [a for a in annotations if a.get("status") in ("PENDING", "REOPENED", "IN_PROGRESS")]
     resolved_notes = [a for a in annotations if a.get("status") == "RESOLVED"]
 
     desc_parts = [
-        f"Entregable audiovisual «{base_title}» (versión {version_num}, duración {format_timestamp(meta.get('durationMs', 0))}, formato origen {fmt})."
+        f"Entregable audiovisual «{base_title}» (versión {version_num}, duración {format_timestamp(meta.get('durationMs', 0))}, formato {fmt})."
     ]
     if notes:
-        desc_parts.append(f"Cambios incorporados en esta versión: {notes}.")
+        desc_parts.append(f"Actualizaciones incluidas: {notes}.")
     if open_notes:
-        desc_parts.append(f"Actualmente registra {len(open_notes)} observaciones activas en revisión colaborativa.")
+        desc_parts.append(f"Registra {len(open_notes)} observaciones activas en revisión.")
     else:
-        desc_parts.append("Sin observaciones abiertas pendientes: versión candidata para aprobación final.")
+        desc_parts.append("Todas las revisiones han sido completadas: listo para descarga y publicación.")
 
     technical: List[str] = []
     if fmt in ("MOV", "MKV", "AVI"):
         technical.append(
-            f"El archivo original se subió en contenedor {fmt}; exportar directamente en MP4 (H.264 + AAC con faststart) acelerará las futuras subidas."
+            f"El archivo original se subió en {fmt}; exportar en MP4 (H.264 + AAC con faststart) reduce tiempos de carga y garantiza máxima compatibilidad."
         )
     if height and height < 1080:
         technical.append(
-            f"La resolución detectada es {width}x{height}. Para entregas comerciales o YouTube se recomienda exportar en Full HD (1920x1080) o 4K."
+            f"Resolución detectada {width}x{height}. Para publicación comercial se recomienda exportar en Full HD (1920x1080) o 4K."
         )
     elif height and height >= 1080:
-        technical.append(f"Excelente resolución de entrega ({width}x{height}) apta para pantallas de alta densidad.")
-
+        technical.append(f"Resolución óptima ({width}x{height}) para publicación en web y redes.")
     if bitrate_mbps > 25:
         technical.append(
-            f"Tasa de bits elevada (~{bitrate_mbps:.1f} Mbps, {size_mb:.1f} MB). Usar CRF 20-22 en H.264/VP9 reducirá el consumo de cuota de tu espacio sin pérdida visual."
-        )
-    elif 0 < bitrate_mbps < 1.2 and (height or 1080) >= 1080:
-        technical.append(
-            f"Bitrate bajo (~{bitrate_mbps:.2f} Mbps) para alta definición; verifica que no aparezcan macrobloques en escenas con movimiento rápido."
+            f"Bitrate alto (~{bitrate_mbps:.1f} Mbps). Usar CRF 20-22 en H.264 ahorra espacio sin pérdida perceptible."
         )
     if not technical:
         technical.append(
-            f"Parámetros técnicos equilibrados ({fmt}/{codec.upper()}, {size_mb:.1f} MB, {format_timestamp(meta.get('durationMs', 0))}) para streaming fluido."
+            f"Parámetros técnicos equilibrados ({fmt}/{codec.upper()}, {size_mb:.1f} MB) para streaming y descarga rápida."
         )
 
     editorial: List[str] = []
@@ -72,24 +71,28 @@ def build_heuristic_video_analysis(meta: Dict[str, Any], annotations: List[Dict[
         ts = format_timestamp(item.get("timestampMs", 0))
         author = item.get("authorName") or "Revisor"
         txt = (item.get("text") or "Revisión visual con trazo sobre el fotograma").strip()
-        has_drawing = " (incluye marca gráfica en pantalla)" if item.get("geometryJson") else ""
-        editorial.append(f"[{ts}] Atender nota de {author}: {txt}{has_drawing}.")
+        editorial.append(f"[{ts}] Atender nota de {author}: {txt}.")
 
     if not editorial:
         if resolved_notes:
             editorial.append(
-                f"Las {len(resolved_notes)} observaciones previas ya fueron resueltas. Realiza una verificación final de niveles de audio (-14 LUFS) antes de aprobar."
+                f"Las {len(resolved_notes)} observaciones fueron resueltas. Verifica niveles finales de audio (-14 LUFS) y miniatura antes de publicar."
             )
         else:
             editorial.append(
-                "Aún no hay observaciones del equipo. Se sugiere revisar gancho inicial en los primeros 5 segundos, niveles de voz y cierre/CTA."
+                "Sin observaciones pendientes. Revisa el gancho inicial de los primeros 5 segundos y añade subtítulos para mejorar retención."
             )
+
+    clean_tag = "".join(ch for ch in (project_name or base_title) if ch.isalnum())[:20] or "Video"
+    hashtags = [f"#{clean_tag}", "#ProduccionAudiovisual", "#VideoMarketing", "#FrameNote"]
 
     return {
         "suggestedTitles": suggested_titles,
         "suggestedDescription": " ".join(desc_parts),
+        "suggestedHashtags": hashtags,
         "technicalImprovements": technical,
         "editorialImprovements": editorial,
+        "readyForRelease": len(open_notes) == 0,
         "stats": {
             "openAnnotations": len(open_notes),
             "resolvedAnnotations": len(resolved_notes),
@@ -106,7 +109,6 @@ def score_projects_for_recommendation(
     """Prioriza qué proyectos y videos debe atender o revisar primero el usuario."""
     ranked: List[Dict[str, Any]] = []
     for card in projects:
-        # Soporta tanto ProjectCard anidado {"project": {...}, "role": ..., "overdue": ...} como objeto plano
         inner = card.get("project") if isinstance(card.get("project"), dict) else card
         status = inner.get("status") or "DRAFT"
         if status in ("APPROVED", "ARCHIVED"):
@@ -136,13 +138,13 @@ def score_projects_for_recommendation(
             reasons.append(f"{in_progress} correcciones en curso")
         if status == "IN_REVIEW" and open_count == 0 and len(videos) > 0:
             score += 25
-            reasons.append("En revisión sin pendientes: listo para validar y aprobar")
+            reasons.append("Revisiones completadas: listo para aprobar y descargar")
         if status == "CHANGES_REQUESTED":
             score += 20
-            reasons.append("El cliente/revisor solicitó cambios")
+            reasons.append("Se solicitaron cambios en el corte")
         if len(videos) == 0:
             score += 10
-            reasons.append("Proyecto activo aún sin versiones de video publicadas")
+            reasons.append("Proyecto activo aún sin versiones de video")
 
         recommended_video = videos[0] if videos else None
         ranked.append(
@@ -166,24 +168,21 @@ def score_projects_for_recommendation(
     return ranked
 
 
-class OllamaAssistantEngine:
-    """Cliente asíncrono hacia Ollama (LLM local, p. ej. qwen2.5:1.5b o llama3.2:3b) con fallback resiliente."""
+class OpenAiAssistantEngine:
+    """Cliente asíncrono hacia OpenAI Chat Completions (gpt-4o-mini-2024-07-18) con respaldo heurístico."""
 
-    def __init__(self, ollama_url: str, model: str, timeout_sec: float = 25.0) -> None:
-        self.ollama_url = ollama_url.rstrip("/")
-        self.model = model
+    def __init__(self, api_key: str, model: str = "gpt-4o-mini-2024-07-18", timeout_sec: float = 20.0) -> None:
+        self.api_key = (api_key or "").strip()
+        self.model = (model or "gpt-4o-mini-2024-07-18").strip()
         self.timeout_sec = timeout_sec
+        self.endpoint = "https://api.openai.com/v1/chat/completions"
 
     async def check_status(self) -> Dict[str, Any]:
-        try:
-            async with httpx.AsyncClient(timeout=2.5) as client:
-                resp = await client.get(f"{self.ollama_url}/api/tags")
-                if resp.status_code == 200:
-                    models = [m.get("name") for m in resp.json().get("models", [])]
-                    return {"ollamaReachable": True, "configuredModel": self.model, "installedModels": models}
-        except Exception:
-            pass
-        return {"ollamaReachable": False, "configuredModel": self.model, "installedModels": []}
+        return {
+            "provider": "openai" if self.api_key else "heuristic-local",
+            "aiConnected": bool(self.api_key),
+            "configuredModel": self.model,
+        }
 
     async def enhance_video_analysis(
         self,
@@ -192,54 +191,73 @@ class OllamaAssistantEngine:
         project_name: str = "",
     ) -> Tuple[str, Dict[str, Any]]:
         baseline = build_heuristic_video_analysis(meta, annotations, project_name)
+        if not self.api_key:
+            return ("heuristic-local", baseline)
+
         notes_text = "\n".join(
             f"- [{format_timestamp(a.get('timestampMs', 0))}] ({a.get('status')}): {a.get('text') or 'Marca gráfica en video'}"
-            for a in annotations[:10]
-        ) or "Sin observaciones registradas."
+            for a in annotations[:12]
+        ) or "Sin observaciones pendientes (revisiones completadas)."
 
-        prompt = (
-            "Eres el asistente experto de postproducción de video de FrameNote. "
-            "Responde ÚNICAMENTE con un objeto JSON válido en español con las claves exactas: "
+        system_msg = (
+            "Eres el asistente experto de producción y publicación de video de FrameNote. "
+            "Responde ÚNICAMENTE con un objeto JSON válido en español con estas claves exactas: "
             '"suggestedTitles" (lista de 3 títulos atractivos y profesionales), '
-            '"suggestedDescription" (texto de 2 a 3 oraciones), '
-            '"technicalImprovements" (lista de 2 a 3 mejoras técnicas concretas) y '
-            '"editorialImprovements" (lista de 2 a 4 mejoras de contenido basadas en las observaciones).\n\n'
+            '"suggestedDescription" (descripción lista para publicar de 2 a 3 oraciones), '
+            '"suggestedHashtags" (lista de 4 a 6 hashtags relevantes empezando con #), '
+            '"technicalImprovements" (lista de 2 a 3 recomendaciones técnicas claras) y '
+            '"editorialImprovements" (lista de 2 a 4 acciones concretas de contenido/edición).'
+        )
+        user_msg = (
             f"Proyecto: {project_name or 'General'}\n"
-            f"Título actual del video: {meta.get('videoTitle')}\n"
-            f"Versión: {meta.get('version')} | Formato: {meta.get('originalFormat')} | "
+            f"Video: {meta.get('videoTitle')} (v{meta.get('version')})\n"
+            f"Formato: {meta.get('originalFormat')} | Códec: {meta.get('videoCodec') or 'N/D'} | "
             f"Resolución: {meta.get('width') or 'N/D'}x{meta.get('height') or 'N/D'} | "
             f"Duración: {format_timestamp(meta.get('durationMs', 0))}\n"
-            f"Notas de cambio del editor: {meta.get('changeNotes') or 'Ninguna'}\n"
-            f"Observaciones del equipo en línea de tiempo:\n{notes_text}"
+            f"Notas de cambio: {meta.get('changeNotes') or 'Ninguna'}\n"
+            f"Observaciones del equipo:\n{notes_text}"
         )
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout_sec) as client:
                 resp = await client.post(
-                    f"{self.ollama_url}/api/generate",
+                    self.endpoint,
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
                     json={
                         "model": self.model,
-                        "prompt": prompt,
-                        "format": "json",
-                        "stream": False,
-                        "options": {"temperature": 0.4, "num_predict": 450},
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.45,
+                        "max_tokens": 550,
+                        "messages": [
+                            {"role": "system", "content": system_msg},
+                            {"role": "user", "content": user_msg},
+                        ],
                     },
                 )
                 if resp.status_code == 200:
-                    raw_response = resp.json().get("response", "")
-                    parsed = json.loads(raw_response)
+                    content = resp.json()["choices"][0]["message"]["content"]
+                    parsed = json.loads(content)
                     titles = parsed.get("suggestedTitles")
                     desc = parsed.get("suggestedDescription")
-                    tech = parsed.get("technicalImprovements")
-                    edit = parsed.get("editorialImprovements")
                     if isinstance(titles, list) and titles and isinstance(desc, str) and desc.strip():
                         return (
-                            f"ollama:{self.model}",
+                            f"openai:{self.model}",
                             {
                                 "suggestedTitles": [str(t) for t in titles[:4]],
                                 "suggestedDescription": desc.strip(),
-                                "technicalImprovements": [str(x) for x in (tech or baseline["technicalImprovements"])[:4]],
-                                "editorialImprovements": [str(x) for x in (edit or baseline["editorialImprovements"])[:5]],
+                                "suggestedHashtags": [
+                                    str(h) for h in (parsed.get("suggestedHashtags") or baseline["suggestedHashtags"])[:6]
+                                ],
+                                "technicalImprovements": [
+                                    str(x) for x in (parsed.get("technicalImprovements") or baseline["technicalImprovements"])[:4]
+                                ],
+                                "editorialImprovements": [
+                                    str(x) for x in (parsed.get("editorialImprovements") or baseline["editorialImprovements"])[:5]
+                                ],
+                                "readyForRelease": baseline["readyForRelease"],
                                 "stats": baseline["stats"],
                             },
                         )
@@ -249,32 +267,44 @@ class OllamaAssistantEngine:
         return ("heuristic-local", baseline)
 
     async def chat_reply(self, question: str, context_summary: str) -> Tuple[str, str]:
-        prompt = (
-            "Eres el asistente de IA local de FrameNote para productores y revisores de video. "
-            "Responde en español de forma clara, breve y accionable (máximo 5 líneas) usando este contexto real:\n"
-            f"{context_summary}\n\n"
-            f"Pregunta del usuario: {question}"
-        )
+        if not self.api_key:
+            return (
+                "heuristic-local",
+                f"Con base en tu estado actual en FrameNote ({context_summary}), te recomiendo resolver primero las observaciones abiertas, exportar en MP4 H.264 1080p y usar títulos claros orientados al beneficio principal del video.",
+            )
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout_sec) as client:
                 resp = await client.post(
-                    f"{self.ollama_url}/api/generate",
+                    self.endpoint,
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
                     json={
                         "model": self.model,
-                        "prompt": prompt,
-                        "stream": False,
-                        "options": {"temperature": 0.4, "num_predict": 260},
+                        "temperature": 0.5,
+                        "max_tokens": 320,
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Eres el asistente de IA de FrameNote para productores y revisores de video. Responde en español de forma clara, práctica y directa (máximo 6 líneas).",
+                            },
+                            {
+                                "role": "user",
+                                "content": f"Contexto actual: {context_summary}\n\nPregunta: {question}",
+                            },
+                        ],
                     },
                 )
                 if resp.status_code == 200:
-                    answer = (resp.json().get("response") or "").strip()
+                    answer = (resp.json()["choices"][0]["message"]["content"] or "").strip()
                     if answer:
-                        return (f"ollama:{self.model}", answer)
+                        return (f"openai:{self.model}", answer)
         except Exception:
             pass
 
-        # Respuesta inteligente local si el contenedor Ollama aún no tiene el modelo descargado
         return (
             "heuristic-local",
-            f"Basado en tus datos actuales en FrameNote ({context_summary}), te recomiendo priorizar primero las entregas con observaciones abiertas o fecha próxima, exportar en MP4 H.264 1080p y detallar siempre las notas de cambio al subir una nueva versión.",
+            f"Con base en tu estado actual ({context_summary}), revisa las entregas con observaciones pendientes o fecha próxima antes de aprobar y exportar.",
         )

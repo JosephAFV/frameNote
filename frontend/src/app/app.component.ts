@@ -24,7 +24,7 @@ import { ToastService } from './core/toast.service';
             </a>
             <a class="nav-link" routerLink="/assistant" routerLinkActive="active">
               <span>Asistente IA</span>
-              <span class="badge primary">Ollama</span>
+              <span class="badge primary">GPT-4o</span>
             </a>
             <a class="nav-link" routerLink="/notifications" routerLinkActive="active">
               <span>Notificaciones</span>

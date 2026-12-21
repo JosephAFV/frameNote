@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test-java:
+    name: Pruebas Java 21 (Maven)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Compilar y verificar todos los módulos Java
+        run: mvn -B verify
+
+  test-go:
+    name: Pruebas Go (servicio-notificaciones)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - name: Ejecutar pruebas Go
+        working-directory: servicio-notificaciones
+        run: go mod tidy && go test -v ./...
+
+  test-node:
+    name: Pruebas Node.js y Build Angular
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Probar servicio-anuncios
+        working-directory: servicio-anuncios
+        run: npm ci && npm test
+      - name: Compilar frontend Angular 19
+        working-directory: frontend
+        run: npm ci && npm run build
+
+  test-python:
+    name: Pruebas Python (servicio-asistente)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ejecutar pruebas unitarias FastAPI
+        working-directory: servicio-asistente
+        run: |
+          pip install -r requirements.txt
+          python -m unittest discover -s tests -v
+
+  build-docker:
+    name: Construir imágenes Docker
+    needs: [ test-java, test-go, test-node, test-python ]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api-gateway
+            context: .
+            file: api-gateway/Dockerfile
+          - name: servicio-identidad
+            context: .
+            file: servicio-identidad/Dockerfile
+          - name: servicio-espacios
+            context: .
+            file: servicio-espacios/Dockerfile
+          - name: servicio-videos
+            context: .
+            file: servicio-videos/Dockerfile
+          - name: servicio-revisiones
+            context: .
+            file: servicio-revisiones/Dockerfile
+          - name: servicio-pagos
+            context: .
+            file: servicio-pagos/Dockerfile
+          - name: servicio-notificaciones
+            context: ./servicio-notificaciones
+            file: servicio-notificaciones/Dockerfile
+          - name: servicio-anuncios
+            context: ./servicio-anuncios
+            file: servicio-anuncios/Dockerfile
+          - name: servicio-asistente
+            context: ./servicio-asistente
+            file: servicio-asistente/Dockerfile
+          - name: frontend
+            context: ./frontend
+            file: frontend/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Construir imagen ${{ matrix.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

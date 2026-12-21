@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AdBannerComponent } from '../components/ad-banner.component';
 import { ApiService } from '../core/api.service';
 import { Project, ReviewSummary, VideoItem } from '../core/models';
 import { ToastService } from '../core/toast.service';
@@ -9,7 +10,7 @@ import { ToastService } from '../core/toast.service';
 @Component({
   selector: 'fn-project-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AdBannerComponent],
   template: `
     @if (project(); as p) {
       <div class="page-header">
@@ -33,6 +34,8 @@ import { ToastService } from '../core/toast.service';
           </div>
         }
       </div>
+
+      <fn-ad-banner [projectId]="p.id"></fn-ad-banner>
 
       <div class="tabs">
         <button class="tab-btn" [class.active]="tab() === 'videos'" (click)="tab.set('videos')">Videos y Avance</button>

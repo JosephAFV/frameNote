@@ -168,8 +168,10 @@ export interface VideoAiAnalysis {
   engine: string;
   suggestedTitles: string[];
   suggestedDescription: string;
+  suggestedHashtags?: string[];
   technicalImprovements: string[];
   editorialImprovements: string[];
+  readyForRelease?: boolean;
   stats?: {
     openAnnotations: number;
     resolvedAnnotations: number;

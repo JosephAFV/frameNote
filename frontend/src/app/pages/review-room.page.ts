@@ -52,11 +52,36 @@ declare global {
               }
             </select>
           }
+          <button class="btn sm" type="button" (click)="downloadVideoAndSuggest()">
+            ⬇ Descargar video
+          </button>
           <button class="btn primary sm" type="button" (click)="sideTab.set('ai'); runAiAnalysis()">
-            ✨ Analizar con IA Local
+            ✨ Recomendación IA
           </button>
         </div>
       </div>
+
+      @if (prerollDecision()?.showAd && !prerollHandledForVersion) {
+        <div class="ad-banner" style="padding: 10px 14px; margin-bottom: 12px;">
+          <span style="font-size: 13px;">
+            <span class="badge warning" style="margin-right: 6px;">Plan Free</span>
+            Esta cuenta incluye anuncios breves para financiar el almacenamiento gratuito.
+          </span>
+          <a class="btn sm primary" routerLink="/billing">Quitar anuncios con Pro</a>
+        </div>
+      }
+
+      @if (openAnnotationsCount() === 0 && annotations().length > 0) {
+        <div class="card" style="margin-bottom: 12px; border-color: rgba(16,185,129,0.45); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <div>
+            <span class="badge success" style="margin-right: 8px;">✓ Revisiones completadas</span>
+            <strong>Todas las observaciones están resueltas.</strong> Tu video está listo para descargar y publicar con sugerencias de IA.
+          </div>
+          <div class="actions-row">
+            <button class="btn primary sm" type="button" (click)="downloadVideoAndSuggest()">⬇ Descargar y ver paquete IA</button>
+          </div>
+        </div>
+      }
 
       <div class="review-layout">
         <!-- Columna izquierda: Reproductor + Google IMA SDK + Canvas de dibujo + Línea de tiempo -->
@@ -162,7 +187,7 @@ declare global {
               Observaciones ({{ annotations().length }})
             </button>
             <button class="tab-btn" [class.active]="sideTab() === 'ai'" (click)="sideTab.set('ai')">
-              ✨ Asistente IA (Ollama)
+              ✨ Paquete IA (GPT-4o)
             </button>
           </div>
 
@@ -219,35 +244,56 @@ declare global {
           @if (sideTab() === 'ai') {
             <div style="margin-bottom: 14px;">
               <button class="btn primary block" type="button" [disabled]="aiLoading()" (click)="runAiAnalysis()">
-                {{ aiLoading() ? 'Consultando LLM local (Ollama)...' : 'Generar títulos, descripción y plan de mejoras' }}
+                {{ aiLoading() ? 'Generando recomendaciones con GPT-4o-mini...' : 'Regenerar títulos, descripción y mejoras' }}
               </button>
             </div>
 
             @if (aiAnalysis(); as ai) {
-              <div style="margin-bottom: 12px;">
+              <div class="actions-row" style="margin-bottom: 10px;">
                 <span class="badge primary">Motor: {{ ai.engine }}</span>
+                @if (ai.readyForRelease) {
+                  <span class="badge success">Listo para publicar</span>
+                }
               </div>
 
               <h4 style="margin: 10px 0 6px;">Títulos recomendados</h4>
-              <ul style="padding-left: 18px; margin: 0 0 12px;">
+              <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px;">
                 @for (t of ai.suggestedTitles; track t) {
-                  <li style="margin-bottom: 4px;">{{ t }}</li>
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #101420; padding: 8px 10px; border-radius: 8px;">
+                    <span style="font-size: 13px;">{{ t }}</span>
+                    <button class="btn sm" type="button" (click)="copyText(t, 'Título copiado')">Copiar</button>
+                  </div>
                 }
-              </ul>
+              </div>
 
-              <h4 style="margin: 10px 0 6px;">Descripción sugerida</h4>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin: 10px 0 6px;">
+                <h4 style="margin: 0;">Descripción lista para publicar</h4>
+                <button class="btn sm" type="button" (click)="copyText(ai.suggestedDescription, 'Descripción copiada')">Copiar</button>
+              </div>
               <p style="background: #101420; padding: 10px; border-radius: 8px; font-size: 13px; margin: 0 0 12px;">
                 {{ ai.suggestedDescription }}
               </p>
 
-              <h4 style="margin: 10px 0 6px;">Mejoras editoriales (desde observaciones)</h4>
+              @if (ai.suggestedHashtags?.length) {
+                <div style="display: flex; justify-content: space-between; align-items: center; margin: 10px 0 6px;">
+                  <h4 style="margin: 0;">Hashtags sugeridos</h4>
+                  <button class="btn sm" type="button" (click)="copyText(ai.suggestedHashtags!.join(' '), 'Hashtags copiados')">Copiar</button>
+                </div>
+                <div class="actions-row" style="margin-bottom: 12px;">
+                  @for (tag of ai.suggestedHashtags; track tag) {
+                    <span class="badge info">{{ tag }}</span>
+                  }
+                </div>
+              }
+
+              <h4 style="margin: 10px 0 6px;">Mejoras editoriales</h4>
               <ul style="padding-left: 18px; margin: 0 0 12px; font-size: 13px;">
                 @for (e of ai.editorialImprovements; track e) {
                   <li style="margin-bottom: 4px;">{{ e }}</li>
                 }
               </ul>
 
-              <h4 style="margin: 10px 0 6px;">Mejoras técnicas del archivo</h4>
+              <h4 style="margin: 10px 0 6px;">Mejoras técnicas del video</h4>
               <ul style="padding-left: 18px; margin: 0 0 12px; font-size: 13px;">
                 @for (tech of ai.technicalImprovements; track tech) {
                   <li style="margin-bottom: 4px;">{{ tech }}</li>
@@ -294,7 +340,7 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
   readonly imaSdkActive = signal(false);
   readonly fallbackAdActive = signal(false);
   readonly skipCountdown = signal(5);
-  private prerollHandledForVersion = false;
+  prerollHandledForVersion = false;
   private countdownTimer: any;
   private adsManager: any;
 
@@ -358,6 +404,12 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
       this.api.getAdDecision('video_preroll', vid.projectId).then(decision => {
         this.prerollDecision.set(decision);
       }).catch(() => {});
+
+      // Si las revisiones ya están completadas (0 pendientes), precarga la recomendación IA automáticamente
+      const openCount = notes.filter(n => n.status !== 'RESOLVED').length;
+      if (openCount === 0) {
+        this.runAiAnalysis();
+      }
     } catch (e: any) {
       this.toasts.show(e?.error?.error || 'No se pudo abrir la sala de revisión', 'error');
     }
@@ -650,7 +702,35 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ---- Asistente IA Local (Python FastAPI + Ollama) ----
+  openAnnotationsCount(): number {
+    return this.annotations().filter(n => n.status !== 'RESOLVED').length;
+  }
+
+  downloadVideoAndSuggest(): void {
+    const url = this.streamUrl();
+    const ver = this.version();
+    if (url && ver) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${this.video()?.title || 'video'}-v${ver.version}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      this.toasts.show('Descarga iniciada. Revisa el paquete IA sugerido para publicar.', 'success');
+    }
+    this.sideTab.set('ai');
+    if (!this.aiAnalysis()) {
+      this.runAiAnalysis();
+    }
+  }
+
+  copyText(text: string, label: string): void {
+    navigator.clipboard?.writeText(text).then(() => {
+      this.toasts.show(label, 'success');
+    }).catch(() => {});
+  }
+
+  // ---- Asistente IA (OpenAI GPT-4o-mini) ----
 
   async runAiAnalysis(): Promise<void> {
     const ver = this.version();

@@ -13,13 +13,13 @@ import { ToastService } from '../core/toast.service';
   template: `
     <div class="page-header">
       <div>
-        <div class="eyebrow">Python 3.12 · FastAPI · SQLite · Ollama LLM Local</div>
+        <div class="eyebrow">Python 3.12 · FastAPI · SQLite · OpenAI GPT-4o-mini</div>
         <h1>Asistente Inteligente de Recomendación de Videos</h1>
         <p>{{ summary() }}</p>
       </div>
       <div class="actions-row">
         <span class="badge" [class.success]="llmConnected()" [class.warning]="!llmConnected()">
-          {{ llmConnected() ? ('Ollama Activo · ' + modelName()) : ('Modo Híbrido Local · ' + modelName()) }}
+          {{ llmConnected() ? ('OpenAI Activo · ' + modelName()) : ('Modo Respaldo Local · ' + modelName()) }}
         </span>
       </div>
     </div>
@@ -99,7 +99,7 @@ import { ToastService } from '../core/toast.service';
 export class AssistantPageComponent implements OnInit {
   readonly summary = signal('Analizando tus proyectos y versiones de video...');
   readonly llmConnected = signal(false);
-  readonly modelName = signal('qwen2.5:1.5b');
+  readonly modelName = signal('gpt-4o-mini-2024-07-18');
   readonly recommendations = signal<AssistantRecommendation[]>([]);
   readonly history = signal<any[]>([]);
   readonly busy = signal(false);

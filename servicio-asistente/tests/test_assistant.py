@@ -1,7 +1,7 @@
 import unittest
 from fastapi.testclient import TestClient
 
-from app.llm import OllamaAssistantEngine
+from app.llm import OpenAiAssistantEngine
 from app.main import create_assistant_app
 from app.storage import AssistantHistoryStore
 
@@ -75,7 +75,7 @@ class FakeMicroservicesClient:
 class AssistantServiceTest(unittest.TestCase):
     def setUp(self) -> None:
         store = AssistantHistoryStore(":memory:")
-        engine = OllamaAssistantEngine("http://127.0.0.1:65530", "qwen2.5:1.5b", timeout_sec=0.2)
+        engine = OpenAiAssistantEngine("", "gpt-4o-mini-2024-07-18", timeout_sec=0.2)
         self.client = TestClient(create_assistant_app(store=store, llm_engine=engine, remote=FakeMicroservicesClient()))
 
     def test_requires_gateway_authentication_header(self):

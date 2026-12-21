@@ -1,0 +1,78 @@
+# Override de producción para AWS Lightsail (https://framenote.dev).
+# Uso: docker compose -f compose.yml -f compose.prod.yml up -d
+# Usa imágenes precompiladas de GHCR (no compila Maven/Node/Go en el servidor) y expone HTTPS con Caddy.
+
+services:
+  servicio-identidad:
+    image: ghcr.io/josephafv/framenote-servicio-identidad:${IMAGE_TAG:-latest}
+    build: !reset null
+    environment:
+      JAVA_OPTS: "-Xms48m -Xmx180m -XX:+UseSerialGC -Xss256k"
+
+  servicio-espacios:
+    image: ghcr.io/josephafv/framenote-servicio-espacios:${IMAGE_TAG:-latest}
+    build: !reset null
+    environment:
+      JAVA_OPTS: "-Xms48m -Xmx180m -XX:+UseSerialGC -Xss256k"
+
+  servicio-videos:
+    image: ghcr.io/josephafv/framenote-servicio-videos:${IMAGE_TAG:-latest}
+    build: !reset null
+    environment:
+      JAVA_OPTS: "-Xms48m -Xmx220m -XX:+UseSerialGC -Xss256k"
+
+  servicio-revisiones:
+    image: ghcr.io/josephafv/framenote-servicio-revisiones:${IMAGE_TAG:-latest}
+    build: !reset null
+    environment:
+      JAVA_OPTS: "-Xms48m -Xmx180m -XX:+UseSerialGC -Xss256k"
+
+  servicio-pagos:
+    image: ghcr.io/josephafv/framenote-servicio-pagos:${IMAGE_TAG:-latest}
+    build: !reset null
+    environment:
+      JAVA_OPTS: "-Xms48m -Xmx180m -XX:+UseSerialGC -Xss256k"
+
+  servicio-notificaciones:
+    image: ghcr.io/josephafv/framenote-servicio-notificaciones:${IMAGE_TAG:-latest}
+    build: !reset null
+
+  servicio-anuncios:
+    image: ghcr.io/josephafv/framenote-servicio-anuncios:${IMAGE_TAG:-latest}
+    build: !reset null
+
+  servicio-asistente:
+    image: ghcr.io/josephafv/framenote-servicio-asistente:${IMAGE_TAG:-latest}
+    build: !reset null
+
+  api-gateway:
+    image: ghcr.io/josephafv/framenote-api-gateway:${IMAGE_TAG:-latest}
+    build: !reset null
+    ports: !reset []
+    environment:
+      JAVA_OPTS: "-Xms48m -Xmx180m -XX:+UseSerialGC -Xss256k"
+
+  frontend:
+    image: ghcr.io/josephafv/framenote-frontend:${IMAGE_TAG:-latest}
+    build: !reset null
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    networks: [framenote-network]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-framenote.dev}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+
+volumes:
+  caddy_data:
+  caddy_config:

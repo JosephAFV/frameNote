@@ -87,15 +87,6 @@ services:
       timeout: 3s
       retries: 10
 
-  ollama:
-    image: ollama/ollama:latest
-    restart: unless-stopped
-    networks: [framenote-network]
-    volumes: ["ollamadata:/root/.ollama"]
-    environment:
-      OLLAMA_KEEP_ALIVE: 10m
-    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 4 && ollama pull ${OLLAMA_MODEL:-qwen2.5:1.5b} || true; wait"]
-
   # ==================== MICROSERVICIOS ====================
 
   servicio-identidad:
@@ -191,8 +182,8 @@ services:
     environment:
       PORT: 8088
       ASSISTANT_SQLITE_PATH: /data/assistant.db
-      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini-2024-07-18}
       ESPACIOS_URL: http://servicio-espacios:8082
       VIDEOS_URL: http://servicio-videos:8083
       REVISIONES_URL: http://servicio-revisiones:8084
@@ -244,5 +235,4 @@ networks:
 volumes:
   pgdata:
   mongodata:
-  ollamadata:
   assistantdata:

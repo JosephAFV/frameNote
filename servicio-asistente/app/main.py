@@ -5,7 +5,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .llm import OllamaAssistantEngine, score_projects_for_recommendation
+from .llm import OpenAiAssistantEngine, score_projects_for_recommendation
 from .storage import AssistantHistoryStore
 
 
@@ -69,16 +69,16 @@ class ChatRequest(BaseModel):
 
 def create_assistant_app(
     store: Optional[AssistantHistoryStore] = None,
-    llm_engine: Optional[OllamaAssistantEngine] = None,
+    llm_engine: Optional[OpenAiAssistantEngine] = None,
     remote: Optional[InternalMicroservicesClient] = None,
 ) -> FastAPI:
     db_path = os.getenv("ASSISTANT_SQLITE_PATH", "/data/assistant.db")
-    ollama_url = os.getenv("OLLAMA_URL", "http://ollama:11434")
-    ollama_model = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+    openai_key = os.getenv("OPENAI_API_KEY", "")
+    openai_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini-2024-07-18")
     internal_token = os.getenv("INTERNAL_TOKEN", "dev-only-internal-token-0123456789")
 
     history_store = store or AssistantHistoryStore(db_path)
-    engine = llm_engine or OllamaAssistantEngine(ollama_url, ollama_model)
+    engine = llm_engine or OpenAiAssistantEngine(openai_key, openai_model)
     client = remote or InternalMicroservicesClient(
         os.getenv("ESPACIOS_URL", "http://servicio-espacios:8082"),
         os.getenv("VIDEOS_URL", "http://servicio-videos:8083"),
@@ -87,9 +87,9 @@ def create_assistant_app(
     )
 
     app = FastAPI(
-        title="FrameNote · Servicio Asistente IA (Python + FastAPI + SQLite + Ollama)",
+        title="FrameNote · Servicio Asistente IA (Python + FastAPI + SQLite + OpenAI)",
         version="2.0.0",
-        description="Microservicio de recomendación de videos, sugerencia de títulos/descripciones y plan de mejoras con LLM local Ollama.",
+        description="Microservicio de recomendación de videos, paquete de publicación (títulos, descripción y hashtags) y mejoras con OpenAI GPT-4o-mini.",
     )
 
     @app.exception_handler(HTTPException)
@@ -141,14 +141,14 @@ def create_assistant_app(
         top_msg = (
             f"Tienes {len(ranked)} proyectos activos priorizados. "
             + (
-                f"Te recomendamos empezar por «{ranked[0]['projectName']}» ({', '.join(ranked[0]['reasons'])})."
+                f"Recomendación inmediata: «{ranked[0]['projectName']}» ({', '.join(ranked[0]['reasons'])})."
                 if ranked
-                else "Crea o sube un video en tu espacio para recibir recomendaciones de revisión."
+                else "Crea o sube un video en tu espacio para recibir recomendaciones."
             )
         )
         return {
             "summary": top_msg,
-            "llmConnected": llm_info["ollamaReachable"],
+            "llmConnected": llm_info["aiConnected"],
             "configuredModel": llm_info["configuredModel"],
             "recommendations": ranked,
         }

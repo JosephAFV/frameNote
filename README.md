@@ -12,7 +12,7 @@ En proyectos audiovisuales reales, las correcciones de clientes y directores sue
 1. **Revisión precisa cuadro por cuadro:** Observaciones ancladas al milisegundo exacto con trazos vectoriales (`<canvas>`) validados en el servidor e hilos de conversación por versión.
 2. **Regla estricta de calidad:** Un proyecto en revisión **no puede aprobarse** mientras existan observaciones abiertas en la última versión de cualquiera de sus videos (validación inter-servicio entre `espacios` y `revisiones`).
 3. **Ingesta multi-formato con FFmpeg:** Acepta contenedores reales de postproducción (**`MP4`, `WebM`, `MOV`, `MKV`, `AVI`**), inspeccionando cabeceras binarias (*magic bytes*), metadatos con `ffprobe` y normalizando contenedores no nativos a `MP4 (H.264/AAC faststart)` para streaming HTTP por rangos.
-4. **Asistente IA con LLM Local (Ollama):** Prioriza qué entregas revisar primero, sugiere títulos y descripciones optimizados y sintetiza un plan accionable de mejoras técnicas y editoriales a partir de las observaciones del equipo.
+4. **Asistente IA con OpenAI (`gpt-4o-mini-2024-07-18`):** Al finalizar las revisiones o descargar un video genera automáticamente un paquete de publicación (3 títulos, descripción, hashtags y mejoras técnicas/editoriales con copia en 1 clic), además de chat consultable en cualquier momento.
 5. **Monetización híbrida real (Google IMA SDK + AdSense + Ad Server):** Los espacios en plan `Free` monetizan mediante anuncios *pre-roll* VAST 3.0 con **Google IMA SDK** y banners con control de frecuencia en **Redis**, mientras que la suscripción a `Pro` o `Studio` desactiva automáticamente toda publicidad.
 
 ---
@@ -50,7 +50,7 @@ PostgreSQL (1 BD autónoma por servicio)
 | **`servicio-pagos`** | `8085` | **Java 21 + Spring Boot** | **PostgreSQL** (`pagos`) | Checkout y captura de planes `Pro` y `Studio` (PayPal Orders v2 o simulador) con activación diferida idempotente. |
 | **`servicio-notificaciones`** | `8086` | **Go 1.23 (Golang)** | **MongoDB Atlas** (`framenote_notificaciones`) | Despacho concurrente de avisos internos con validación anti-XSS de enlaces profundos y envío asíncrono de correos SMTP. |
 | **`servicio-anuncios`** | `8087` | **Node.js 22 + Express** | **MongoDB Atlas** (`framenote_anuncios`) + **Redis** | Decisión publicitaria por plan, entrega **Google IMA SDK (VAST 3.0)** / AdSense, *frequency capping* en Redis y métricas CPM/CPC. |
-| **`servicio-asistente`** | `8088` | **Python 3.12 + FastAPI** | **SQLite** (`assistant.db`) + **Ollama** | Recomendación priorizada de entregas a revisar, generación de títulos/descripciones y síntesis de mejoras con LLM local `qwen2.5:1.5b`. |
+| **`servicio-asistente`** | `8088` | **Python 3.12 + FastAPI** | **SQLite** (`assistant.db`) + **OpenAI GPT-4o-mini** | Recomendación priorizada de entregas, paquete de publicación (títulos, descripción, hashtags) y chat contextual. |
 
 ### Seguridad Centralizada en el API Gateway
 - **Único dueño del JWT:** `JWT_SECRET` existe exclusivamente en `api-gateway`. Al iniciar o renovar sesión, el Gateway firma el JWT; al recibir solicitudes `/api/**`, valida firma, expiración y emisor, limpia cabeceras externas para impedir *header spoofing*, retira `Authorization` y propaga `X-Account-Id` hacia los microservicios internos.
@@ -99,4 +99,42 @@ npm --prefix servicio-anuncios test
 
 # Detener los contenedores conservando los volúmenes de datos
 docker compose down
+```
+
+---
+
+## Despliegue (CI/CD en AWS Lightsail · `https://framenote.dev`)
+
+### Flujo automático
+```text
+push a main ──► CI (.github/workflows/ci.yml: pruebas Java/Go/Node/Python + build Docker)
+                    │ (solo si CI pasa en verde)
+                    ▼
+                Deploy (.github/workflows/deploy.yml)
+                    ├── Publica imágenes en ghcr.io/josephafv/framenote-<servicio>:latest y :<sha>
+                    └── SSH al servidor AWS Lightsail → git pull → compose pull → up -d
+```
+
+### Secrets requeridos en GitHub (`Settings → Secrets and variables → Actions`)
+- `DEPLOY_HOST`: `18.117.51.249`
+- `DEPLOY_USER`: `ubuntu`
+- `DEPLOY_SSH_KEY`: llave privada SSH autorizada en `/home/ubuntu/.ssh/authorized_keys`
+- *(Asegúrate de dejar los paquetes en `ghcr.io/josephafv/framenote-*` como **Public**, o autenticar el servidor una vez con `docker login ghcr.io`).*
+
+### Primer despliegue manual en el servidor
+```bash
+cd /home/ubuntu/frameNote
+cp .env.example .env
+# Editar .env con DOMAIN=framenote.dev, APP_URL=https://framenote.dev, COOKIE_SECURE=true,
+# SPRING_PROFILES_ACTIVE=prod, SWAGGER_ENABLED=false, OPENAI_API_KEY, MONGODB_URI y secretos propios.
+docker compose -f compose.yml -f compose.prod.yml pull
+docker compose -f compose.yml -f compose.prod.yml up -d --remove-orphans
+```
+
+### Volver a una versión anterior (Rollback por SHA)
+Cada despliegue etiqueta todas las imágenes con el SHA completo del commit:
+```bash
+cd /home/ubuntu/frameNote
+IMAGE_TAG=<sha-del-commit-anterior> docker compose -f compose.yml -f compose.prod.yml pull
+IMAGE_TAG=<sha-del-commit-anterior> docker compose -f compose.yml -f compose.prod.yml up -d
 ```
