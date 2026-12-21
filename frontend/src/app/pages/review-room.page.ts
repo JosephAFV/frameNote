@@ -343,6 +343,7 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
   prerollHandledForVersion = false;
   private countdownTimer: any;
   private adsManager: any;
+  private imaTimer: any;
 
   // Estado dibujo normalizado 0..1 compatible con JacksonGeometryPolicy
   readonly palette = ['#7c6cff', '#ef4444', '#10b981', '#f59e0b'];
@@ -376,6 +377,7 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.countdownTimer) clearInterval(this.countdownTimer);
+    clearTimeout(this.imaTimer);
     if (this.adsManager) {
       try { this.adsManager.destroy(); } catch {}
     }
@@ -452,6 +454,17 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
   }
 
   private launchGoogleImaSdk(decision: AdDecision, videoEl: HTMLVideoElement, adContainer: HTMLDivElement): void {
+    let failed = false;
+    const useFallback = () => {
+      if (failed) return;
+      failed = true;
+      clearTimeout(this.imaTimer);
+      try { this.adsManager?.destroy(); } catch {}
+      this.imaSdkActive.set(false);
+      this.launchFallbackPreroll(decision);
+    };
+    // Un bloqueador o la CSP pueden dejar a IMA sin responder ni emitir AD_ERROR.
+    this.imaTimer = setTimeout(useFallback, 8000);
     try {
       this.imaSdkActive.set(true);
       adContainer.innerHTML = '';
@@ -461,9 +474,11 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
 
       const adsLoader = new ima.AdsLoader(displayContainer);
       adsLoader.addEventListener(ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, (loadedEvt: any) => {
+        if (failed) return;
         this.adsManager = loadedEvt.getAdsManager(videoEl);
 
         this.adsManager.addEventListener(ima.AdEvent.Type.STARTED, () => {
+          clearTimeout(this.imaTimer);
           this.reportPrerollEvent('STARTED', 'GOOGLE_IMA', decision.fallbackCreative?.id);
         });
         this.adsManager.addEventListener(ima.AdEvent.Type.SKIPPED, () => {
@@ -479,24 +494,17 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
           this.imaSdkActive.set(false);
           videoEl.play().catch(() => {});
         });
-        this.adsManager.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, () => {
-          this.imaSdkActive.set(false);
-          this.launchFallbackPreroll(decision);
-        });
+        this.adsManager.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, useFallback);
 
         try {
           this.adsManager.init(videoEl.clientWidth || 640, videoEl.clientHeight || 360, ima.ViewMode.NORMAL);
           this.adsManager.start();
         } catch {
-          this.imaSdkActive.set(false);
-          this.launchFallbackPreroll(decision);
+          useFallback();
         }
       });
 
-      adsLoader.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, () => {
-        this.imaSdkActive.set(false);
-        this.launchFallbackPreroll(decision);
-      });
+      adsLoader.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, useFallback);
 
       const adsRequest = new ima.AdsRequest();
       adsRequest.adTagUrl = decision.imaVastTagUrl;
@@ -504,8 +512,7 @@ export class ReviewRoomPageComponent implements OnInit, OnDestroy {
       adsRequest.linearAdSlotHeight = videoEl.clientHeight || 360;
       adsLoader.requestAds(adsRequest);
     } catch {
-      this.imaSdkActive.set(false);
-      this.launchFallbackPreroll(decision);
+      useFallback();
     }
   }
 

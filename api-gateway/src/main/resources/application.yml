@@ -11,6 +11,10 @@ spring:
         connect-timeout: 3000
         # Las subidas de video pueden tardar varios minutos.
         response-timeout: 600s
+      # Nginx ya envía estas cabeceras: si se acumulan ("http,http"), Dart rechaza la petición.
+      x-forwarded:
+        proto-append: false
+        host-append: false
       globalcors:
         cors-configurations:
           '[/api/**]':

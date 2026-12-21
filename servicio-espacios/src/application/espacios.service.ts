@@ -433,7 +433,7 @@ export class EspaciosService {
        VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8)`,
       [randomUUID(), projectId, tokenHash, role, email, actorId, expiresAt, new Date()],
     );
-    const link = `${this.clients.appUrl}/#/invite?token=${rawToken}`;
+    const link = `${this.clients.appUrl}/#/?invite=${rawToken}`;
     await this.clients.email(
       email,
       `${inviterName} te invitó a revisar «${project.name}»`,
@@ -451,6 +451,10 @@ export class EspaciosService {
     const inv = rows[0];
     if (inv.revoked || inv.accepted_at || new Date(inv.expires_at).getTime() < Date.now()) {
       throw new ApiRuleError('La invitación venció o fue revocada', HttpStatus.UNAUTHORIZED);
+    }
+    const invited = await this.clients.accountByEmail(inv.email);
+    if (invited?.id !== userId) {
+      throw new ApiRuleError('Esta invitación es para otro correo. Entra con la cuenta invitada.', HttpStatus.FORBIDDEN);
     }
     const { rows: projs } = await this.db.pool.query('SELECT * FROM project_records WHERE id = $1', [inv.project_id]);
     if (!projs.length || projs[0].status === 'DELETED') {
