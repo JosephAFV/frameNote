@@ -16,7 +16,7 @@ import { ToastService } from '../core/toast.service';
       <div>
         <div class="eyebrow">Panel Principal</div>
         <h1>Proyectos de Revisión Audiovisual</h1>
-        <p>Gestiona entregas de video, revisiones cuadro por cuadro y recomendaciones con IA local.</p>
+        <p>Gestiona entregas de video, revisiones cuadro por cuadro y recomendaciones con IA.</p>
       </div>
       <div class="actions-row">
         <a class="btn" routerLink="/assistant">Asistente IA</a>
